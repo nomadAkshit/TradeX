@@ -1,15 +1,15 @@
 const pool = require("../config/database");
-const { getYahooChartHistory, getLiveMarketIndices, getLiveMarketStocks, syncYahooMarketPrices } = require("./livePriceEngine");
+const { getYahooChartHistory, getLiveMarketIndices, getLiveMarketStocks } = require("./livePriceEngine");
 
 const ALLOWED_TIMEFRAMES = ["1D", "1W", "1M", "3M", "1Y"];
-let lastOnDemandSync = 0;
+const MARKET_CACHE_TTL_MS = 15000;
+let marketPricesCache = { data: null, fetchedAt: 0 };
 
 const getAllMarketPrices = async () => {
-    // On serverless deployments (e.g. Vercel), refresh stale quotes on demand (>20s)
-    if (process.env.VERCEL && Date.now() - lastOnDemandSync > 20000) {
-        lastOnDemandSync = Date.now();
-        await syncYahooMarketPrices().catch(() => { });
+    if (marketPricesCache.data && Date.now() - marketPricesCache.fetchedAt < MARKET_CACHE_TTL_MS) {
+        return marketPricesCache.data;
     }
+
     const query = `
         SELECT
             s.id AS stock_id,
@@ -34,6 +34,7 @@ const getAllMarketPrices = async () => {
     `;
 
     const result = await pool.query(query);
+    marketPricesCache = { data: result.rows, fetchedAt: Date.now() };
 
     return result.rows;
 };

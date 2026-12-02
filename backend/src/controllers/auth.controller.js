@@ -205,13 +205,12 @@ const login = async (req, res, next) => {
             password
         });
 
-        // 5. Configure HttpOnly authentication cookie
-        // Cross-domain Vercel deployments require SameSite=None + Secure=true
+        // 5. Configure HttpOnly authentication cookie (same-origin on Vercel via /api rewrite)
         const isProd = process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
         const cookieOptions = {
             httpOnly: true,
             secure: isProd,
-            sameSite: isProd ? "none" : "lax",
+            sameSite: "lax",
             maxAge: 24 * 60 * 60 * 1000,
             path: "/"
         };
@@ -260,7 +259,7 @@ const logout = (req, res, next) => {
         const cookieOptions = {
             httpOnly: true,
             secure: isProd,
-            sameSite: isProd ? "none" : "lax",
+            sameSite: "lax",
             path: "/"
         };
 

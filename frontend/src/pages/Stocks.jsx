@@ -56,8 +56,13 @@ const Stocks = () => {
                 if (w.symbol) map[w.symbol.toUpperCase()] = w.stock_id;
             });
             setWatchlistMap(map);
-        } catch (_) {}
+        } catch (_) { }
     };
+
+    // Fetch watchlist IDs once on mount
+    useEffect(() => {
+        fetchWatchlistIds();
+    }, []);
 
     // Fetch live stocks from Yahoo Finance API
     useEffect(() => {
@@ -94,11 +99,12 @@ const Stocks = () => {
         };
 
         fetchLiveStocks(true);
-        fetchWatchlistIds();
 
-        // Live refresh every 15 seconds
+        // Live refresh every 15 seconds while tab is visible
         const interval = setInterval(() => {
-            fetchLiveStocks(false);
+            if (!document.hidden) {
+                fetchLiveStocks(false);
+            }
         }, 15000);
 
         return () => {

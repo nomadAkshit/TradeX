@@ -201,3 +201,9 @@ CREATE TABLE IF NOT EXISTS email_verifications (
     used BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Performance indexes for hot queries
+CREATE INDEX IF NOT EXISTS idx_orders_account_created ON orders (account_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_pending_status ON orders (status) WHERE status = 'PENDING';
+CREATE INDEX IF NOT EXISTS idx_transactions_account_created ON transactions (account_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_watchlists_user_created ON watchlists (user_id, created_at DESC);

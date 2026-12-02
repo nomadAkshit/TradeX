@@ -4,27 +4,23 @@ const pool = require("../config/database");
 const bcrypt = require("bcrypt");
 const { sendMail } = require("../utils/mailer");
 
-const resolveFrontendUrl = (requestOrigin = null) => {
+const resolveFrontendUrl = () => {
     const envUrl = String(process.env.FRONTEND_URL || "").trim().replace(/\/+$/, "");
-    const isLocalEnvUrl = /localhost|127\.0\.0\.1/i.test(envUrl);
-
-    if (envUrl && (!process.env.VERCEL || !isLocalEnvUrl)) {
+    if (envUrl) {
         return envUrl;
     }
 
-    if (requestOrigin && !/localhost|127\.0\.0\.1/i.test(requestOrigin)) {
-        return String(requestOrigin).trim().replace(/\/+$/, "");
+    if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
+        return "http://localhost:5173";
     }
 
-    if (process.env.VERCEL) {
-        return "https://tradex-2qsm.vercel.app";
-    }
-
-    return envUrl || "http://localhost:5173";
+    const error = new Error("FRONTEND_URL environment variable is required in production");
+    error.statusCode = 500;
+    throw error;
 };
 
-const sendVerificationEmail = async (user, token, requestOrigin = null) => {
-    const frontendUrl = resolveFrontendUrl(requestOrigin);
+const sendVerificationEmail = async (user, token) => {
+    const frontendUrl = resolveFrontendUrl();
     const verificationLink = `${frontendUrl}/verify-email?token=${token}`;
 
     await sendMail({

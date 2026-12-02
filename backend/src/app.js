@@ -26,17 +26,23 @@ app.set("trust proxy", 1);
 // 1. CORS CONFIGURATION
 // ========================================
 
+const normalizeOrigin = (url) =>
+    url ? String(url).trim().replace(/\/+$/, "") : null;
+
 const allowedOrigins = [
-    "http://localhost:5173",
-    "http://localhost:5174",
-    "http://localhost:5175",
-    "http://127.0.0.1:5173",
-    "http://127.0.0.1:5174",
-    "http://127.0.0.1:5175",
-    "https://trade-x-red.vercel.app",
-    "https://tradex-2qsm.vercel.app",
-    process.env.FRONTEND_URL ? process.env.FRONTEND_URL.replace(/\/+$/, "") : null,
-    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null
+    process.env.FRONTEND_URL ? normalizeOrigin(process.env.FRONTEND_URL) : null,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+    process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : null,
+    ...(!process.env.VERCEL
+        ? [
+              "http://localhost:5173",
+              "http://localhost:5174",
+              "http://localhost:5175",
+              "http://127.0.0.1:5173",
+              "http://127.0.0.1:5174",
+              "http://127.0.0.1:5175"
+          ]
+        : [])
 ].filter(Boolean);
 
 app.use(cors({
@@ -44,8 +50,7 @@ app.use(cors({
         if (
             !origin ||
             allowedOrigins.includes(origin) ||
-            /^http:\/\/(localhost|127\.0\.0\.1):517\d$/.test(origin) ||
-            /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin)
+            (!process.env.VERCEL && /^http:\/\/(localhost|127\.0\.0\.1):517\d$/.test(origin))
         ) {
             return callback(null, true);
         }

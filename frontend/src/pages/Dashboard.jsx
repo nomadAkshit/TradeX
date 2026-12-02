@@ -37,24 +37,36 @@ const Dashboard = () => {
             if (isInitial) setLoading(true);
             setError(null);
 
-            // Fetch all dashboard data in parallel — each call uses the JWT cookie
-            const [accountRes, portfolioRes, marketRes, ordersRes, transactionsRes, watchlistRes] =
-                await Promise.all([
+            if (isInitial) {
+                // Fetch all dashboard data in parallel on initial load — each call uses the JWT cookie
+                const [accountRes, portfolioRes, marketRes, ordersRes, transactionsRes, watchlistRes] =
+                    await Promise.all([
+                        getAccount(),
+                        getPortfolio(),
+                        getMarketPrices(),
+                        getOrders(),
+                        getTransactions(),
+                        getWatchlist().catch(() => ({ data: [] }))
+                    ]);
+
+                setAccount(accountRes.data);
+                setHoldings(Array.isArray(portfolioRes.data) ? portfolioRes.data : []);
+                setMarketPrices(Array.isArray(marketRes.data) ? marketRes.data : []);
+                setOrders(Array.isArray(ordersRes.data) ? ordersRes.data : []);
+                setTransactions(Array.isArray(transactionsRes.data) ? transactionsRes.data : []);
+                setWatchlist(Array.isArray(watchlistRes.data) ? watchlistRes.data : []);
+            } else {
+                // On 15s background refresh, only update live account, portfolio, and market quotes
+                const [accountRes, portfolioRes, marketRes] = await Promise.all([
                     getAccount(),
                     getPortfolio(),
-                    getMarketPrices(),
-                    getOrders(),
-                    getTransactions(),
-                    getWatchlist().catch(() => ({ data: [] }))
+                    getMarketPrices()
                 ]);
 
-            setAccount(accountRes.data);
-            setHoldings(Array.isArray(portfolioRes.data) ? portfolioRes.data : []);
-            setMarketPrices(Array.isArray(marketRes.data) ? marketRes.data : []);
-            setOrders(Array.isArray(ordersRes.data) ? ordersRes.data : []);
-            setTransactions(Array.isArray(transactionsRes.data) ? transactionsRes.data : []);
-            setWatchlist(Array.isArray(watchlistRes.data) ? watchlistRes.data : []);
-
+                setAccount(accountRes.data);
+                setHoldings(Array.isArray(portfolioRes.data) ? portfolioRes.data : []);
+                setMarketPrices(Array.isArray(marketRes.data) ? marketRes.data : []);
+            }
         } catch (err) {
             console.error("Dashboard fetch error:", err);
             if (isInitial) {
@@ -70,7 +82,9 @@ const Dashboard = () => {
         fetchDashboardData(true);
 
         const interval = setInterval(() => {
-            if (isMounted) fetchDashboardData(false);
+            if (isMounted && !document.hidden) {
+                fetchDashboardData(false);
+            }
         }, 15000);
 
         return () => {
