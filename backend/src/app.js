@@ -1,4 +1,3 @@
-
 const express = require("express");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
@@ -30,44 +29,45 @@ const normalizeOrigin = (url) =>
     url ? String(url).trim().replace(/\/+$/, "") : null;
 
 const allowedOrigins = [
-    process.env.FRONTEND_URL ? normalizeOrigin(process.env.FRONTEND_URL) : null,
-    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
-    process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : null,
-    ...(!process.env.VERCEL
-        ? [
-              "http://localhost:5173",
-              "http://localhost:5174",
-              "http://localhost:5175",
-              "http://127.0.0.1:5173",
-              "http://127.0.0.1:5174",
-              "http://127.0.0.1:5175"
-          ]
-        : [])
-].filter(Boolean);
+    process.env.FRONTEND_URL,
+    process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL &&
+    `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`,
+    "http://localhost:5173",
+    "http://localhost:3000"
+]
+    .map(normalizeOrigin)
+    .filter(Boolean);
 
-app.use(cors({
-    origin: (origin, callback) => {
-        if (
-            !origin ||
-            allowedOrigins.includes(origin) ||
-            (!process.env.VERCEL && /^http:\/\/(localhost|127\.0\.0\.1):517\d$/.test(origin))
-        ) {
-            return callback(null, true);
-        }
+const corsOptionsDelegate = (req, callback) => {
+    const origin = req.header("Origin");
+    const host = req.header("X-Forwarded-Host") || req.header("Host");
 
-        return callback(new Error("Not allowed by CORS"));
-    },
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: [
-        "Content-Type",
-        "Authorization",
-        "X-Requested-With",
-        "Accept",
-        "Origin",
-        "X-CSRF-Token"
-    ]
-}));
+    // No Origin header (server-to-server, curl, same-origin GET): allow
+    // Same-origin request (frontend and backend share this domain): allow
+    // Listed origin: allow
+    const isAllowed =
+        !origin ||
+        allowedOrigins.includes(normalizeOrigin(origin)) ||
+        (host && normalizeOrigin(origin) === `https://${host}`);
+
+    callback(null, {
+        // false = no CORS headers, but does NOT crash with a 500
+        origin: isAllowed,
+        credentials: true,
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allowedHeaders: [
+            "Content-Type",
+            "Authorization",
+            "X-Requested-With",
+            "Accept",
+            "Origin",
+            "X-CSRF-Token"
+        ]
+    });
+};
+
+app.use(cors(corsOptionsDelegate));
 
 // ========================================
 // 2. BODY PARSER
