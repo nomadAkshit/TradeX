@@ -27,7 +27,8 @@ const resendVerification = async (req, res, next) => {
         }
 
         const normalizedEmail = email.trim().toLowerCase();
-        await authService.resendVerificationLink(normalizedEmail);
+        const requestOrigin = req.get("origin") || null;
+        await authService.resendVerificationLink(normalizedEmail, requestOrigin);
 
         return res.status(200).json({
             success: true,
@@ -135,10 +136,12 @@ const register = async (req, res, next) => {
         }
 
         // 7. Register user & send email verification link
+        const requestOrigin = req.get("origin") || null;
         const user = await authService.registerUser({
             name: normalizedName,
             email: normalizedEmail,
-            password
+            password,
+            requestOrigin
         });
 
         return res.status(201).json({

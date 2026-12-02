@@ -4,10 +4,27 @@ const pool = require("../config/database");
 const bcrypt = require("bcrypt");
 const { sendMail } = require("../utils/mailer");
 
-const sendVerificationEmail = async (user, token) => {
-    const frontendUrl =
-        process.env.FRONTEND_URL ||
-        (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:5173");
+const resolveFrontendUrl = (requestOrigin = null) => {
+    const envUrl = String(process.env.FRONTEND_URL || "").trim().replace(/\/+$/, "");
+    const isLocalEnvUrl = /localhost|127\.0\.0\.1/i.test(envUrl);
+
+    if (envUrl && (!process.env.VERCEL || !isLocalEnvUrl)) {
+        return envUrl;
+    }
+
+    if (requestOrigin && !/localhost|127\.0\.0\.1/i.test(requestOrigin)) {
+        return String(requestOrigin).trim().replace(/\/+$/, "");
+    }
+
+    if (process.env.VERCEL) {
+        return "https://tradex-2qsm.vercel.app";
+    }
+
+    return envUrl || "http://localhost:5173";
+};
+
+const sendVerificationEmail = async (user, token, requestOrigin = null) => {
+    const frontendUrl = resolveFrontendUrl(requestOrigin);
     const verificationLink = `${frontendUrl}/verify-email?token=${token}`;
 
     await sendMail({
@@ -32,7 +49,7 @@ const sendVerificationEmail = async (user, token) => {
 };
 
 // Register a new user and send email verification link
-const registerUser = async ({ name, email, password }) => {
+const registerUser = async ({ name, email, password, requestOrigin = null }) => {
     const existingUser = await pool.query(
         "SELECT id FROM users WHERE email = $1",
         [email]
@@ -83,7 +100,7 @@ const registerUser = async ({ name, email, password }) => {
         );
 
         // Send email before committing so failed SMTP does not leave orphaned unverified users
-        await sendVerificationEmail(user, verificationToken);
+        await sendVerificationEmail(user, verificationToken, requestOrigin);
 
         await client.query("COMMIT");
 
@@ -97,7 +114,7 @@ const registerUser = async ({ name, email, password }) => {
 };
 
 // Resend verification link to an unverified user
-const resendVerificationLink = async (email) => {
+const resendVerificationLink = async (email, requestOrigin = null) => {
     const userRes = await pool.query(
         `SELECT id, name, email, is_verified FROM users WHERE email = $1`,
         [email]
@@ -130,7 +147,7 @@ const resendVerificationLink = async (email) => {
         [user.id, verificationToken, expiresAt]
     );
 
-    await sendVerificationEmail(user, verificationToken);
+    await sendVerificationEmail(user, verificationToken, requestOrigin);
     return { sent: true };
 };
 

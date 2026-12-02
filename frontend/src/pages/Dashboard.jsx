@@ -71,7 +71,7 @@ const Dashboard = () => {
 
         const interval = setInterval(() => {
             if (isMounted) fetchDashboardData(false);
-        }, 4000);
+        }, 15000);
 
         return () => {
             isMounted = false;

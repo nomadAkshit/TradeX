@@ -4,6 +4,7 @@ const getAllMarketPrices = async (req, res, next) => {
     try {
         const prices = await marketService.getAllMarketPrices();
 
+        res.set("Cache-Control", "public, s-maxage=15, stale-while-revalidate=30");
         return res.status(200).json({
             success: true,
             count: prices.length,
@@ -76,6 +77,7 @@ const getStockPriceHistory = async (req, res, next) => {
 const getMarketIndices = async (req, res, next) => {
     try {
         const indices = await marketService.getMarketIndices();
+        res.set("Cache-Control", "public, s-maxage=15, stale-while-revalidate=30");
         return res.status(200).json({
             success: true,
             count: indices.length,
@@ -90,6 +92,9 @@ const getLiveStocks = async (req, res, next) => {
     try {
         const q = String(req.query.q || "").trim();
         const stocks = await marketService.getLiveStocks(q);
+        if (!q) {
+            res.set("Cache-Control", "public, s-maxage=15, stale-while-revalidate=30");
+        }
         return res.status(200).json({
             success: true,
             count: stocks.length,

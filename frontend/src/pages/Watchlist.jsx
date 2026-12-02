@@ -59,7 +59,7 @@ const Watchlist = () => {
         // Silent polling every 4 seconds to sync live market prices
         const interval = setInterval(() => {
             if (isMounted) fetchWatchlistData(false);
-        }, 4000);
+        }, 15000);
 
         return () => {
             isMounted = false;

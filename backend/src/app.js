@@ -34,6 +34,7 @@ const allowedOrigins = [
     "http://127.0.0.1:5174",
     "http://127.0.0.1:5175",
     "https://trade-x-red.vercel.app",
+    "https://tradex-2qsm.vercel.app",
     process.env.FRONTEND_URL ? process.env.FRONTEND_URL.replace(/\/+$/, "") : null,
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null
 ].filter(Boolean);

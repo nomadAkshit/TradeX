@@ -72,7 +72,7 @@ const Portfolio = () => {
         // Real-time live polling every 4 seconds from PostgreSQL
         const interval = setInterval(() => {
             if (isMounted) fetchData(false);
-        }, 4000);
+        }, 15000);
 
         return () => {
             isMounted = false;

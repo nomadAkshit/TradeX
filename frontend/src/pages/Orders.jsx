@@ -62,7 +62,7 @@ const Orders = () => {
 
         const interval = setInterval(() => {
             if (isMounted) fetchOrdersData(false);
-        }, 5000);
+        }, 15000);
 
         return () => {
             isMounted = false;

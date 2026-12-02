@@ -59,7 +59,7 @@ const Transactions = () => {
 
         const interval = setInterval(() => {
             if (isMounted) fetchTransactionsData(false);
-        }, 5000);
+        }, 15000);
 
         return () => {
             isMounted = false;

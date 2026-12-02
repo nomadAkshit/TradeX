@@ -109,7 +109,7 @@ const StockDetails = () => {
                     setStock((prev) => ({ ...prev, ...refreshed.data }));
                 }
             } catch (_) {}
-        }, 4000);
+        }, 15000);
 
         return () => {
             isMounted = false;

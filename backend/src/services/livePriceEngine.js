@@ -633,17 +633,22 @@ const getLiveMarketStocks = async (searchQuery = "") => {
 
     const chunks = chunkArray(Array.from(symbolSet), 45);
     const liveRows = [];
-    for (const chunk of chunks) {
-        try {
-            const quotes = await yahooFinance.quote(chunk);
-            const list = Array.isArray(quotes) ? quotes : (quotes ? [quotes] : []);
-            for (const q of list) {
-                const formatted = formatQuoteRow(q, q?.symbol?.includes(".") ? "NSE" : "Global");
-                if (formatted) liveRows.push(formatted);
+    const chunkResults = await Promise.all(
+        chunks.map(async (chunk) => {
+            try {
+                const quotes = await yahooFinance.quote(chunk);
+                const list = Array.isArray(quotes) ? quotes : (quotes ? [quotes] : []);
+                return list
+                    .map((q) => formatQuoteRow(q, q?.symbol?.includes(".") ? "NSE" : "Global"))
+                    .filter(Boolean);
+            } catch (err) {
+                console.warn("[TradeX Yahoo] Live feed chunk warning:", err.message);
+                return [];
             }
-        } catch (err) {
-            console.warn("[TradeX Yahoo] Live feed chunk warning:", err.message);
-        }
+        })
+    );
+    for (const rows of chunkResults) {
+        liveRows.push(...rows);
     }
 
     if (liveRows.length > 0) {
