@@ -13,3 +13,6 @@ dist/
 
 # reset-pass
 reset-password.js
+
+# dump file
+tradex_backup.dump
