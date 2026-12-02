@@ -1,0 +1,524 @@
+import React, { useState, useEffect } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+
+import Sidebar from "../components/Sidebar";
+import Navbar from "../components/Navbar";
+import PriceChart from "../components/PriceChart";
+import LoadingSkeleton from "../components/LoadingSkeleton";
+import ErrorMessage from "../components/ErrorMessage";
+
+import { getMarketPriceByStockId, getStockPriceHistory } from "../api/market.api";
+import { buyStock, sellStock, getOrders } from "../api/order.api";
+import { getWatchlist, addToWatchlist, removeFromWatchlist } from "../api/watchlist.api";
+import { getAccount } from "../api/account.api";
+import { getPortfolio } from "../api/portfolio.api";
+
+const StockDetails = () => {
+    const { stockId } = useParams();
+    const navigate = useNavigate();
+
+    const [stock, setStock] = useState(null);
+    const [chartData, setChartData] = useState({});
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    const [timeframe, setTimeframe] = useState("1D");
+    const [isWatchlisted, setIsWatchlisted] = useState(false);
+    const [recentOrders, setRecentOrders] = useState([]);
+    const [walletBalance, setWalletBalance] = useState(0);
+    const [ownedQty, setOwnedQty] = useState(0);
+
+    // Pro Order Ticket state
+    const [productType, setProductType] = useState("DELIVERY"); // DELIVERY | INTRADAY
+    const [orderMode, setOrderMode] = useState("MARKET"); // MARKET | LIMIT | SL
+    const [quantity, setQuantity] = useState(1);
+    const [limitPrice, setLimitPrice] = useState("");
+    const [stopLossPrice, setStopLossPrice] = useState("");
+    const [targetPrice, setTargetPrice] = useState("");
+
+    const [submitting, setSubmitting] = useState(false);
+    const [orderMessage, setOrderMessage] = useState(null);
+
+    const refreshUserContext = async (symbol) => {
+        const [accRes, portRes, ordersRes] = await Promise.all([
+            getAccount().catch(() => ({ data: null })),
+            getPortfolio().catch(() => ({ data: [] })),
+            getOrders().catch(() => ({ data: [] }))
+        ]);
+
+        if (accRes?.data) {
+            setWalletBalance(Number(accRes.data.balance || 0));
+        }
+
+        const holdings = Array.isArray(portRes?.data) ? portRes.data : [];
+        const match = holdings.find((h) => String(h.stock_id) === String(stockId));
+        setOwnedQty(match ? Number(match.quantity || 0) : 0);
+
+        const allOrders = Array.isArray(ordersRes?.data) ? ordersRes.data : [];
+        setRecentOrders(allOrders.filter((o) => o.symbol === symbol).slice(0, 6));
+    };
+
+    useEffect(() => {
+        let isMounted = true;
+
+        const fetchData = async () => {
+            try {
+                setLoading(true);
+                setError(null);
+
+                const [stockRes, watchlistRes, accRes, portRes, ordersRes] = await Promise.all([
+                    getMarketPriceByStockId(stockId),
+                    getWatchlist().catch(() => ({ data: [] })),
+                    getAccount().catch(() => ({ data: null })),
+                    getPortfolio().catch(() => ({ data: [] })),
+                    getOrders().catch(() => ({ data: [] }))
+                ]);
+
+                if (isMounted) {
+                    const stockData = stockRes.data || stockRes;
+                    setStock(stockData);
+                    setLimitPrice(String(Number(stockData.last_price || 0).toFixed(2)));
+
+                    const watchlistItems = Array.isArray(watchlistRes.data) ? watchlistRes.data : [];
+                    setIsWatchlisted(watchlistItems.some((w) => String(w.stock_id) === String(stockId)));
+
+                    if (accRes?.data) setWalletBalance(Number(accRes.data.balance || 0));
+
+                    const holdings = Array.isArray(portRes?.data) ? portRes.data : [];
+                    const match = holdings.find((h) => String(h.stock_id) === String(stockId));
+                    setOwnedQty(match ? Number(match.quantity || 0) : 0);
+
+                    const allOrders = Array.isArray(ordersRes.data) ? ordersRes.data : [];
+                    setRecentOrders(allOrders.filter((o) => o.symbol === stockData.symbol).slice(0, 6));
+                }
+            } catch (err) {
+                if (isMounted) {
+                    setError(err.response?.data?.message || err.message || "Failed to load stock details");
+                }
+            } finally {
+                if (isMounted) setLoading(false);
+            }
+        };
+
+        fetchData();
+
+        const interval = setInterval(async () => {
+            try {
+                const refreshed = await getMarketPriceByStockId(stockId);
+                if (isMounted && refreshed?.data) {
+                    setStock((prev) => ({ ...prev, ...refreshed.data }));
+                }
+            } catch (_) {}
+        }, 4000);
+
+        return () => {
+            isMounted = false;
+            clearInterval(interval);
+        };
+    }, [stockId]);
+
+    useEffect(() => {
+        setChartData({});
+    }, [stockId]);
+
+    useEffect(() => {
+        let isMounted = true;
+        const fetchChart = async () => {
+            try {
+                const res = await getStockPriceHistory(stockId, timeframe);
+                const points = res?.data?.points;
+                if (isMounted && Array.isArray(points)) {
+                    setChartData((prev) => ({ ...prev, [timeframe]: points }));
+                }
+            } catch (_) {}
+        };
+        fetchChart();
+        return () => { isMounted = false; };
+    }, [stockId, timeframe]);
+
+    if (loading) {
+        return (
+            <div className="dashboard-layout">
+                <Sidebar />
+                <main className="dashboard-main">
+                    <Navbar />
+                    <section className="dashboard-content">
+                        <LoadingSkeleton rows={8} cols={4} />
+                    </section>
+                </main>
+            </div>
+        );
+    }
+
+    if (error || !stock) {
+        return (
+            <div className="dashboard-layout">
+                <Sidebar />
+                <main className="dashboard-main">
+                    <Navbar />
+                    <section className="dashboard-content">
+                        <ErrorMessage message={error || "Stock not found"} onRetry={() => navigate("/stocks")} />
+                    </section>
+                </main>
+            </div>
+        );
+    }
+
+    const currentPrice = Number(stock.last_price || 0);
+    const activePrice = orderMode === "LIMIT" && Number(limitPrice) > 0 ? Number(limitPrice) : currentPrice;
+    const grossValue = activePrice * Number(quantity || 0);
+    const marginRequired = productType === "INTRADAY" ? grossValue * 0.2 : grossValue;
+    const change = Number(stock.change || 0);
+    const changePercent = Number(stock.change_percent || 0);
+    const isPositive = change >= 0;
+
+    const handleOrder = async (type) => {
+        const qty = Number(quantity);
+        if (!Number.isInteger(qty) || qty <= 0) {
+            setOrderMessage({ type: "error", text: "Please enter a valid positive quantity." });
+            return;
+        }
+
+        if (orderMode === "LIMIT" && (!limitPrice || Number(limitPrice) <= 0)) {
+            setOrderMessage({ type: "error", text: "Enter a valid Limit Price." });
+            return;
+        }
+
+        if (type === "SELL" && orderMode === "SL" && (!stopLossPrice || Number(stopLossPrice) <= 0)) {
+            setOrderMessage({ type: "error", text: "Enter a valid Stop-Loss trigger price." });
+            return;
+        }
+
+        setSubmitting(true);
+        setOrderMessage(null);
+
+        try {
+            const payload = {
+                stockId: Number(stockId),
+                quantity: qty,
+                productType,
+                orderMode,
+                limitPrice: orderMode === "LIMIT" ? Number(limitPrice) : null,
+                stopLossPrice: stopLossPrice ? Number(stopLossPrice) : null,
+                ...(type === "BUY" && targetPrice ? { targetPrice: Number(targetPrice) } : {})
+            };
+
+            const res = type === "BUY" ? await buyStock(payload) : await sellStock(payload);
+
+            setOrderMessage({
+                type: "success",
+                text: res?.data?.queued
+                    ? `${orderMode} ${type} order queued as PENDING for ${qty} shares of ${stock.symbol}.`
+                    : `${type} (${productType}) executed for ${qty} shares of ${stock.symbol}!`
+            });
+
+            await refreshUserContext(stock.symbol);
+        } catch (err) {
+            setOrderMessage({
+                type: "error",
+                text: err.response?.data?.message || err.message || `Failed to place ${type} order.`
+            });
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const toggleWatchlist = async () => {
+        try {
+            if (isWatchlisted) {
+                await removeFromWatchlist(stockId);
+                setIsWatchlisted(false);
+            } else {
+                await addToWatchlist(stockId);
+                setIsWatchlisted(true);
+            }
+        } catch (err) {
+            console.error("Watchlist toggle failed:", err);
+        }
+    };
+
+    return (
+        <div className="dashboard-layout">
+            <Sidebar />
+
+            <main className="dashboard-main">
+                <Navbar />
+
+                <section className="dashboard-content">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+                        <button
+                            type="button"
+                            className="back-button"
+                            onClick={() => navigate("/stocks")}
+                            style={{ margin: 0 }}
+                        >
+                            ← Back to Stocks
+                        </button>
+
+                        <button
+                            type="button"
+                            className={`watchlist-btn ${isWatchlisted ? "active" : ""}`}
+                            onClick={toggleWatchlist}
+                        >
+                            {isWatchlisted ? "★ Saved in Watchlist" : "☆ Add to Watchlist"}
+                        </button>
+                    </div>
+
+                    {/* Stock Header Banner */}
+                    <div className="dashboard-panel" style={{ marginTop: 0, marginBottom: 20 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 15 }}>
+                            <div>
+                                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                                    <h1 style={{ margin: 0, fontSize: 28 }}>{stock.symbol}</h1>
+                                    <span className="stat-card-badge">{stock.category || "Equity"}</span>
+                                    <span style={{ color: "#8b92a5", fontSize: 13 }}>{stock.exchange || "NSE"}</span>
+                                </div>
+                                <p style={{ color: "#8b92a5", fontSize: 14, marginTop: 4 }}>{stock.company_name}</p>
+                            </div>
+
+                            <div style={{ textAlign: "right" }}>
+                                <div className="mono-num" style={{ fontSize: 28, fontWeight: 700 }}>
+                                    ₹{currentPrice.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </div>
+                                <span className={`trend-pill ${isPositive ? "trend-up" : "trend-down"}`}>
+                                    {isPositive ? "▲ +" : "▼ "}
+                                    {change.toFixed(2)} ({isPositive ? "+" : ""}{changePercent.toFixed(2)}%)
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="stock-detail-grid">
+                        {/* Left column: Chart & Key Market Metrics */}
+                        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                            <div className="dashboard-panel" style={{ marginTop: 0 }}>
+                                <PriceChart
+                                    chartData={chartData}
+                                    currentTimeframe={timeframe}
+                                    onTimeframeChange={setTimeframe}
+                                    height={240}
+                                />
+                            </div>
+
+                            <div className="dashboard-panel" style={{ marginTop: 0 }}>
+                                <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>Key Market Metrics</h3>
+
+                                <div className="stock-info-row">
+                                    <span>Day High / Low</span>
+                                    <strong>₹{Number(stock.day_high || currentPrice).toFixed(2)} / ₹{Number(stock.day_low || currentPrice).toFixed(2)}</strong>
+                                </div>
+                                <div className="stock-info-row">
+                                    <span>Open Price</span>
+                                    <strong>₹{Number(stock.open_price || currentPrice).toFixed(2)}</strong>
+                                </div>
+                                <div className="stock-info-row">
+                                    <span>Volume</span>
+                                    <strong>{Number(stock.volume || 1000000).toLocaleString("en-IN")}</strong>
+                                </div>
+                                <div className="stock-info-row">
+                                    <span>Market Capitalization</span>
+                                    <strong>{stock.market_cap || "—"}</strong>
+                                </div>
+                                <div className="stock-info-row" style={{ borderBottom: "none" }}>
+                                    <span>Exchange Segment</span>
+                                    <strong>{stock.exchange || "NSE"} Equities</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Right column: Pro Order Execution Ticket & History */}
+                        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                            <div className="dashboard-panel order-panel" style={{ marginTop: 0 }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                                    <h3 style={{ margin: 0, fontSize: 16 }}>Pro Order Ticket</h3>
+                                    <span className="stat-card-badge mono-num">
+                                        Owned: {ownedQty} | Cash: ₹{walletBalance.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                                    </span>
+                                </div>
+
+                                {/* Product Type: Delivery vs Intraday */}
+                                <div className="pro-tabs" style={{ marginBottom: 12 }}>
+                                    <button
+                                        type="button"
+                                        className={`pro-tab ${productType === "DELIVERY" ? "active" : ""}`}
+                                        onClick={() => setProductType("DELIVERY")}
+                                    >
+                                        Delivery (CNC)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={`pro-tab ${productType === "INTRADAY" ? "active" : ""}`}
+                                        onClick={() => setProductType("INTRADAY")}
+                                    >
+                                        Intraday (MIS • 5x)
+                                    </button>
+                                </div>
+
+                                {/* Order Mode: Market vs Limit vs Stop-Loss */}
+                                <div className="pro-tabs" style={{ marginBottom: 14 }}>
+                                    {["MARKET", "LIMIT", "SL"].map((m) => (
+                                        <button
+                                            key={m}
+                                            type="button"
+                                            className={`pro-tab ${orderMode === m ? "active" : ""}`}
+                                            onClick={() => setOrderMode(m)}
+                                        >
+                                            {m === "SL" ? "Stop-Loss" : m.charAt(0) + m.slice(1).toLowerCase()}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <label htmlFor="stock-qty" style={{ marginTop: 8 }}>Quantity (Shares)</label>
+                                <input
+                                    id="stock-qty"
+                                    type="number"
+                                    min="1"
+                                    value={quantity}
+                                    onChange={(e) => setQuantity(e.target.value)}
+                                />
+
+                                {orderMode === "LIMIT" && (
+                                    <>
+                                        <label htmlFor="limit-price">Limit Price (₹)</label>
+                                        <input
+                                            id="limit-price"
+                                            type="number"
+                                            step="0.05"
+                                            min="0.05"
+                                            value={limitPrice}
+                                            onChange={(e) => setLimitPrice(e.target.value)}
+                                        />
+                                    </>
+                                )}
+
+                                <div className="pro-risk-grid">
+                                    <div>
+                                        <label htmlFor="sl-price">
+                                            {orderMode === "SL" ? "SL Trigger Price (₹)" : "Stop-Loss (Optional)"}
+                                        </label>
+                                        <input
+                                            id="sl-price"
+                                            type="number"
+                                            step="0.05"
+                                            min="0.05"
+                                            value={stopLossPrice}
+                                            onChange={(e) => setStopLossPrice(e.target.value)}
+                                            placeholder={`e.g. ${(currentPrice * 0.97).toFixed(2)}`}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="target-price">Target Price (Optional)</label>
+                                        <input
+                                            id="target-price"
+                                            type="number"
+                                            step="0.05"
+                                            min="0.05"
+                                            value={targetPrice}
+                                            onChange={(e) => setTargetPrice(e.target.value)}
+                                            placeholder={`e.g. ${(currentPrice * 1.04).toFixed(2)}`}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="estimated-value">
+                                    <span>
+                                        {productType === "INTRADAY" ? "Intraday Margin (20%):" : "Required Capital:"}
+                                    </span>
+                                    <strong className="mono-num" style={{ fontSize: 16 }}>
+                                        ₹{marginRequired.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </strong>
+                                </div>
+
+                                {orderMessage && (
+                                    <div
+                                        className={`order-message ${orderMessage.type}`}
+                                        style={{
+                                            marginBottom: 14,
+                                            fontSize: 13,
+                                            padding: 10,
+                                            borderRadius: 6,
+                                            background: orderMessage.type === "success" ? "rgba(34, 197, 94, 0.12)" : "rgba(239, 68, 68, 0.12)"
+                                        }}
+                                    >
+                                        {orderMessage.text}
+                                    </div>
+                                )}
+
+                                <div className="order-buttons">
+                                    <button
+                                        type="button"
+                                        className="buy-button"
+                                        disabled={submitting || orderMode === "SL"}
+                                        title={orderMode === "SL" ? "Use Stop-Loss on SELL orders or set Stop-Loss price on BUY Market/Limit" : ""}
+                                        onClick={() => handleOrder("BUY")}
+                                    >
+                                        {submitting ? "Placing..." : `BUY ${productType === "INTRADAY" ? "(MIS)" : ""}`}
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        className="sell-button"
+                                        disabled={submitting}
+                                        onClick={() => handleOrder("SELL")}
+                                    >
+                                        {submitting ? "Placing..." : `SELL ${orderMode === "SL" ? "(SL)" : ""}`}
+                                    </button>
+                                </div>
+
+                                <p className="order-disclaimer">
+                                    Pending Limit & Stop-Loss orders auto-execute when live Yahoo Finance prices cross your trigger.
+                                </p>
+                            </div>
+
+                            <div className="dashboard-panel" style={{ marginTop: 0 }}>
+                                <h3 style={{ margin: "0 0 14px", fontSize: 16 }}>Your Orders for {stock.symbol}</h3>
+                                {recentOrders.length > 0 ? (
+                                    <div className="activity-table-wrapper">
+                                        <table className="activity-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Type</th>
+                                                    <th>Mode</th>
+                                                    <th>Qty</th>
+                                                    <th>Price</th>
+                                                    <th>Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {recentOrders.map((ord) => (
+                                                    <tr key={ord.order_id}>
+                                                        <td>
+                                                            <span className={`transaction-type ${ord.order_type?.toLowerCase()}`}>
+                                                                {ord.order_type}
+                                                            </span>
+                                                        </td>
+                                                        <td style={{ fontSize: 12, color: "#8b92a5" }}>
+                                                            {ord.product_type} • {ord.order_mode}
+                                                        </td>
+                                                        <td>{ord.quantity}</td>
+                                                        <td>₹{parseFloat(ord.order_price || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                                                        <td>
+                                                            <span className={`status-pill status-${ord.status?.toLowerCase()}`}>
+                                                                {ord.status}
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : (
+                                    <p style={{ color: "#8b92a5", fontSize: 13, textAlign: "center", padding: "16px 0" }}>
+                                        No orders placed for {stock.symbol} yet.
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    );
+};
+
+export default StockDetails;

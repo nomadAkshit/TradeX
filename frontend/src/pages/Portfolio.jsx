@@ -1,0 +1,395 @@
+import React, { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+
+// Layout components
+import Sidebar from "../components/Sidebar";
+import Navbar from "../components/Navbar";
+
+// Reusable UI components
+import StatCard from "../components/StatCard";
+import SearchBar from "../components/SearchBar";
+import EmptyState from "../components/EmptyState";
+import LoadingSkeleton from "../components/LoadingSkeleton";
+import ErrorMessage from "../components/ErrorMessage";
+
+// Real APIs
+import { getPortfolio } from "../api/portfolio.api";
+import { getAccount } from "../api/account.api";
+import { getMarketPrices } from "../api/market.api";
+
+const sectorColors = {
+    Technology: "#3b82f6",
+    Banking: "#10b981",
+    Auto: "#f59e0b",
+    Automobile: "#f59e0b",
+    FMCG: "#ec4899",
+    Energy: "#ef4444",
+    Finance: "#8b5cf6",
+    Healthcare: "#06b6d4",
+    Consumer: "#f97316",
+    Telecom: "#a855f7",
+    General: "#64748b",
+};
+
+const Portfolio = () => {
+    const navigate = useNavigate();
+    const [search, setSearch] = useState("");
+
+    const [holdings, setHoldings] = useState([]);
+    const [account, setAccount] = useState(null);
+    const [marketPrices, setMarketPrices] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    const fetchData = async (isInitial = false) => {
+        try {
+            if (isInitial) setLoading(true);
+            setError(null);
+
+            const [portfolioRes, accountRes, marketRes] = await Promise.all([
+                getPortfolio(),
+                getAccount().catch(() => ({ data: null })),
+                getMarketPrices().catch(() => ({ data: [] }))
+            ]);
+
+            setHoldings(Array.isArray(portfolioRes.data) ? portfolioRes.data : []);
+            if (accountRes?.data) setAccount(accountRes.data);
+            if (Array.isArray(marketRes?.data)) setMarketPrices(marketRes.data);
+
+        } catch (err) {
+            if (isInitial) {
+                setError(err.response?.data?.message || err.message || "Failed to load portfolio");
+            }
+        } finally {
+            if (isInitial) setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        let isMounted = true;
+        fetchData(true);
+
+        // Real-time live polling every 4 seconds from PostgreSQL
+        const interval = setInterval(() => {
+            if (isMounted) fetchData(false);
+        }, 4000);
+
+        return () => {
+            isMounted = false;
+            clearInterval(interval);
+        };
+    }, []);
+
+    // Create lookup for stock price & daily change
+    const marketMap = useMemo(() => {
+        const map = {};
+        marketPrices.forEach((mp) => {
+            map[mp.stock_id] = {
+                price: parseFloat(mp.last_price) || 0,
+                change: parseFloat(mp.change) || 0,
+                change_percent: parseFloat(mp.change_percent) || 0
+            };
+        });
+        return map;
+    }, [marketPrices]);
+
+    // Enriched holdings with real-time market prices
+    const enrichedHoldings = useMemo(() => {
+        return holdings.map((h) => {
+            const mData = marketMap[h.stock_id] || {};
+            const currentPrice = mData.price || parseFloat(h.current_price) || parseFloat(h.average_buy_price) || 0;
+            const avgPrice = parseFloat(h.average_buy_price) || 0;
+            const qty = parseFloat(h.quantity) || 0;
+            const investedVal = qty * avgPrice;
+            const currentVal = qty * currentPrice;
+            const pnl = currentVal - investedVal;
+            const pnlPercent = investedVal > 0 ? (pnl / investedVal) * 100 : 0;
+            const dayPnL = qty * (mData.change || 0);
+
+            return {
+                ...h,
+                current_price: currentPrice,
+                invested_value: investedVal,
+                current_value: currentVal,
+                pnl,
+                pnl_percent: pnlPercent,
+                day_pnl: dayPnL,
+            };
+        });
+    }, [holdings, marketMap]);
+
+    // Financial summaries
+    const summary = useMemo(() => {
+        const totalInvested = enrichedHoldings.reduce((sum, h) => sum + h.invested_value, 0);
+        const totalPortfolioValue = enrichedHoldings.reduce((sum, h) => sum + h.current_value, 0);
+        const totalPnL = totalPortfolioValue - totalInvested;
+        const totalPnLPercent = totalInvested > 0 ? (totalPnL / totalInvested) * 100 : 0;
+        const dayPnL = enrichedHoldings.reduce((sum, h) => sum + h.day_pnl, 0);
+        const dayPnLPercent = totalPortfolioValue > 0 ? (dayPnL / totalPortfolioValue) * 100 : 0;
+
+        return {
+            totalPortfolioValue,
+            totalInvested,
+            totalPnL,
+            totalPnLPercent: totalPnLPercent.toFixed(2),
+            dayPnL,
+            dayPnLPercent: dayPnLPercent.toFixed(2),
+            totalPositions: enrichedHoldings.length
+        };
+    }, [enrichedHoldings]);
+
+    // Sector breakdown
+    const sectorAllocation = useMemo(() => {
+        const total = summary.totalPortfolioValue;
+        if (total === 0) return [];
+
+        const sectors = {};
+        enrichedHoldings.forEach((h) => {
+            const sec = h.category || "General";
+            sectors[sec] = (sectors[sec] || 0) + h.current_value;
+        });
+
+        return Object.entries(sectors).map(([sector, val]) => ({
+            sector,
+            percentage: +((val / total) * 100).toFixed(1),
+            color: sectorColors[sector] || "#64748b"
+        }));
+    }, [enrichedHoldings, summary.totalPortfolioValue]);
+
+    const filteredHoldings = useMemo(() => {
+        const term = search.toLowerCase().trim();
+        return enrichedHoldings.filter(
+            (h) =>
+                (h.symbol || "").toLowerCase().includes(term) ||
+                (h.company_name || "").toLowerCase().includes(term)
+        );
+    }, [enrichedHoldings, search]);
+
+    if (loading) {
+        return (
+            <div className="dashboard-layout">
+                <Sidebar />
+                <main className="dashboard-main">
+                    <Navbar />
+                    <section className="dashboard-content">
+                        <LoadingSkeleton rows={6} cols={5} />
+                    </section>
+                </main>
+            </div>
+        );
+    }
+
+    if (error) {
+        return (
+            <div className="dashboard-layout">
+                <Sidebar />
+                <main className="dashboard-main">
+                    <Navbar />
+                    <section className="dashboard-content">
+                        <ErrorMessage message={error} onRetry={() => fetchData(true)} />
+                    </section>
+                </main>
+            </div>
+        );
+    }
+
+    const isTotalPositive = summary.totalPnL >= 0;
+    const isDayPositive = summary.dayPnL >= 0;
+
+    return (
+        <div className="dashboard-layout">
+            <Sidebar />
+
+            <main className="dashboard-main">
+                <Navbar />
+
+                <section className="dashboard-content">
+                    {/* Header */}
+                    <div className="page-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 15 }}>
+                        <div>
+                            <h1>Investment Portfolio</h1>
+                            <p>Track your simulated stock holdings, asset allocation, and real-time database returns.</p>
+                        </div>
+                        <button
+                            className="empty-state-btn"
+                            style={{ background: "#2563eb" }}
+                            onClick={() => navigate("/stocks")}
+                        >
+                            + Explore New Stocks
+                        </button>
+                    </div>
+
+                    {/* Portfolio Summary Stats */}
+                    <div className="stats-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))" }}>
+                        <StatCard
+                            title="Current Portfolio Value"
+                            value={`₹${summary.totalPortfolioValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                            subtext={`${summary.totalPositions} Assets Owned`}
+                            icon="💼"
+                        />
+
+                        <StatCard
+                            title="Total Capital Invested"
+                            value={`₹${summary.totalInvested.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                            subtext="Total cost basis"
+                            icon="🪙"
+                        />
+
+                        <StatCard
+                            title="Total Profit / Loss"
+                            value={`${isTotalPositive ? "+" : ""}₹${summary.totalPnL.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                            subtext="All-time performance"
+                            trend={isTotalPositive ? "up" : "down"}
+                            trendValue={`${isTotalPositive ? "+" : ""}${summary.totalPnLPercent}%`}
+                            icon="📈"
+                        />
+
+                        <StatCard
+                            title="Day's Profit / Loss"
+                            value={`${isDayPositive ? "+" : ""}₹${summary.dayPnL.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                            subtext="24h return"
+                            trend={isDayPositive ? "up" : "down"}
+                            trendValue={`${isDayPositive ? "+" : ""}${summary.dayPnLPercent}%`}
+                            icon="⚡"
+                        />
+                    </div>
+
+                    {/* Sector Allocation Breakdown */}
+                    {sectorAllocation.length > 0 && (
+                        <div className="dashboard-panel" style={{ marginTop: 24 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: 16 }}>Sector Diversification</h3>
+                                    <p style={{ color: "#64748b", fontSize: 13, marginTop: 4 }}>Weight distribution across market industries</p>
+                                </div>
+                            </div>
+
+                            <div className="allocation-progress-bar">
+                                {sectorAllocation.map((s) => (
+                                    <div
+                                        key={s.sector}
+                                        className="allocation-segment"
+                                        style={{ width: `${s.percentage}%`, background: s.color }}
+                                        title={`${s.sector}: ${s.percentage}%`}
+                                    />
+                                ))}
+                            </div>
+
+                            <div className="allocation-legend">
+                                {sectorAllocation.map((s) => (
+                                    <div key={s.sector} className="legend-item">
+                                        <span className="legend-dot" style={{ background: s.color }} />
+                                        <span className="legend-name">{s.sector}</span>
+                                        <span className="legend-percent">{s.percentage}%</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Holdings Table */}
+                    <div className="dashboard-panel" style={{ marginTop: 24 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18, flexWrap: "wrap", gap: 12 }}>
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: 18 }}>Your Holdings</h3>
+                                <p style={{ color: "#64748b", fontSize: 13, marginTop: 4 }}>Live open equity positions</p>
+                            </div>
+
+                            {enrichedHoldings.length > 0 && (
+                                <div style={{ width: 280 }}>
+                                    <SearchBar
+                                        value={search}
+                                        onChange={setSearch}
+                                        placeholder="Search owned stocks..."
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        {enrichedHoldings.length === 0 ? (
+                            <EmptyState
+                                title="No holdings yet"
+                                message="Your portfolio is currently empty. Buy shares from the market to start building your simulated portfolio."
+                                actionText="Explore Stocks to Buy"
+                                onAction={() => navigate("/stocks")}
+                            />
+                        ) : filteredHoldings.length === 0 ? (
+                            <EmptyState
+                                title="No matching stocks"
+                                message={`No holdings found matching "${search}".`}
+                                actionText="Clear Search"
+                                onAction={() => setSearch("")}
+                            />
+                        ) : (
+                            <div className="market-table-wrapper">
+                                <table className="market-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Stock</th>
+                                            <th>Qty</th>
+                                            <th>Avg Buy Price</th>
+                                            <th>Current Price</th>
+                                            <th>Invested Value</th>
+                                            <th>Current Value</th>
+                                            <th>Profit / Loss</th>
+                                            <th style={{ textAlign: "right" }}>Trade</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredHoldings.map((h) => {
+                                            const isHoldingPositive = h.pnl >= 0;
+                                            return (
+                                                <tr
+                                                    key={h.holding_id}
+                                                    className="clickable-stock-row"
+                                                    onClick={() => navigate(`/stocks/${h.stock_id}`)}
+                                                >
+                                                    <td>
+                                                        <strong>{h.symbol}</strong>
+                                                        <div style={{ fontSize: 12, color: "#64748b" }}>
+                                                            {h.company_name} • {h.exchange}
+                                                        </div>
+                                                    </td>
+                                                    <td>
+                                                        <strong>{h.quantity}</strong>
+                                                    </td>
+                                                    <td>₹{h.average_buy_price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                    <td style={{ fontWeight: 600 }}>
+                                                        ₹{h.current_price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                    </td>
+                                                    <td>₹{h.invested_value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                    <td>₹{h.current_value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                                    <td>
+                                                        <span className={`trend-pill ${isHoldingPositive ? "trend-up" : "trend-down"}`}>
+                                                            {isHoldingPositive ? "▲ +" : "▼ "}
+                                                            ₹{Math.abs(h.pnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                            {" ("}
+                                                            {isHoldingPositive ? "+" : ""}
+                                                            {h.pnl_percent.toFixed(2)}%
+                                                            {")"}
+                                                        </span>
+                                                    </td>
+                                                    <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                                                        <button
+                                                            className="back-button"
+                                                            style={{ margin: 0, padding: "6px 12px", fontSize: 12 }}
+                                                            onClick={() => navigate(`/stocks/${h.stock_id}`)}
+                                                        >
+                                                            Trade →
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </section>
+            </main>
+        </div>
+    );
+};
+
+export default Portfolio;

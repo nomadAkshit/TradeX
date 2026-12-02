@@ -1,0 +1,109 @@
+const marketService = require("../services/market.service");
+
+const getAllMarketPrices = async (req, res, next) => {
+    try {
+        const prices = await marketService.getAllMarketPrices();
+
+        return res.status(200).json({
+            success: true,
+            count: prices.length,
+            data: prices
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getMarketPriceByStockId = async (req, res, next) => {
+    try {
+        const stockId = Number(req.params.stockId);
+
+        if (!Number.isInteger(stockId) || stockId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid stock ID"
+            });
+        }
+
+        const price = await marketService.getMarketPriceByStockId(stockId);
+
+        if (!price) {
+            return res.status(404).json({
+                success: false,
+                message: "Market price not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: price
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getStockPriceHistory = async (req, res, next) => {
+    try {
+        const stockId = Number(req.params.stockId);
+        const timeframe = String(req.query.timeframe || "1D").toUpperCase();
+
+        if (!Number.isInteger(stockId) || stockId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid stock ID"
+            });
+        }
+
+        const history = await marketService.getStockPriceHistory(stockId, timeframe);
+
+        if (!history) {
+            return res.status(404).json({
+                success: false,
+                message: "Stock not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: history
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getMarketIndices = async (req, res, next) => {
+    try {
+        const indices = await marketService.getMarketIndices();
+        return res.status(200).json({
+            success: true,
+            count: indices.length,
+            data: indices
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getLiveStocks = async (req, res, next) => {
+    try {
+        const q = String(req.query.q || "").trim();
+        const stocks = await marketService.getLiveStocks(q);
+        return res.status(200).json({
+            success: true,
+            count: stocks.length,
+            data: stocks
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+module.exports = {
+    getAllMarketPrices,
+    getMarketPriceByStockId,
+    getStockPriceHistory,
+    getMarketIndices,
+    getLiveStocks
+};

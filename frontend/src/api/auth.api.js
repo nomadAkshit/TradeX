@@ -1,0 +1,33 @@
+import api from "./axios";
+
+export const verifyEmailToken = async (token) => {
+    const response = await api.get("/auth/verify-email", {
+        params: { token }
+    });
+    return response.data;
+};
+
+export const resendVerificationEmail = async (email) => {
+    const response = await api.post("/auth/resend-verification", { email });
+    return response.data;
+};
+
+export const registerUser = async (userData) => {
+    const response = await api.post("/auth/register", userData);
+    return response.data;
+};
+
+export const loginUser = async (credentials) => {
+    const response = await api.post("/auth/login", credentials);
+    return response.data;
+};
+
+export const getUserProfile = async () => {
+    const response = await api.get("/auth/profile");
+    return response.data;
+};
+
+export const logoutUser = async () => {
+    const response = await api.post("/auth/logout");
+    return response.data;
+};
