@@ -1,14 +1,28 @@
 const pool = require("../config/database");
-const { getYahooChartHistory, getLiveMarketIndices, getLiveMarketStocks } = require("./livePriceEngine");
+const {
+    getYahooChartHistory,
+    getLiveMarketIndices,
+    getLiveMarketStocks,
+    syncYahooMarketPrices,
+    fetchLiveQuotesForStocks
+} = require("./livePriceEngine");
 
 const ALLOWED_TIMEFRAMES = ["1D", "1W", "1M", "3M", "1Y"];
 const MARKET_CACHE_TTL_MS = 15000;
 let marketPricesCache = { data: null, fetchedAt: 0 };
 
 const getAllMarketPrices = async () => {
-    if (marketPricesCache.data && Date.now() - marketPricesCache.fetchedAt < MARKET_CACHE_TTL_MS) {
+    const now = Date.now();
+    if (marketPricesCache.data && now - marketPricesCache.fetchedAt < MARKET_CACHE_TTL_MS) {
         return marketPricesCache.data;
     }
+
+    // Refresh live Yahoo quotes at most once per 15s (fast parallel + batch UNNEST upsert),
+    // guarded by a 4s timeout so slow upstream responses never stall the UI.
+    await Promise.race([
+        syncYahooMarketPrices().catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 4000))
+    ]);
 
     const query = `
         SELECT
@@ -64,8 +78,28 @@ const getMarketPriceByStockId = async (stockId) => {
     `;
 
     const result = await pool.query(query, [stockId]);
+    const row = result.rows[0] || null;
+    if (!row) return null;
 
-    return result.rows[0] || null;
+    const liveMap = await Promise.race([
+        fetchLiveQuotesForStocks([row]).catch(() => new Map()),
+        new Promise((resolve) => setTimeout(() => resolve(new Map()), 3000))
+    ]);
+    const live = liveMap.get(row.stock_id);
+    if (live) {
+        return {
+            ...row,
+            last_price: live.price,
+            open_price: live.open_price,
+            day_high: live.day_high,
+            day_low: live.day_low,
+            change: live.change,
+            change_percent: live.change_percent,
+            volume: live.volume
+        };
+    }
+
+    return row;
 };
 
 const getStockPriceHistory = async (stockId, timeframe = "1D") => {

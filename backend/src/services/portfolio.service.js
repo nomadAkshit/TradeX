@@ -1,4 +1,5 @@
 const pool = require("../config/database");
+const { fetchLiveQuotesForStocks } = require("./livePriceEngine");
 
 const getPortfolioByUserId = async (userId) => {
     const query = `
@@ -9,6 +10,7 @@ const getPortfolioByUserId = async (userId) => {
             s.company_name,
             s.exchange,
             s.category,
+            s.yahoo_symbol,
             h.quantity,
             CAST(h.average_buy_price AS FLOAT) AS average_buy_price,
             CAST((h.quantity * h.average_buy_price) AS FLOAT) AS invested_value,
@@ -34,8 +36,36 @@ const getPortfolioByUserId = async (userId) => {
     `;
 
     const result = await pool.query(query, [userId]);
+    const rows = result.rows;
+    if (rows.length === 0) return rows;
 
-    return result.rows;
+    const liveMap = await Promise.race([
+        fetchLiveQuotesForStocks(rows).catch(() => new Map()),
+        new Promise((resolve) => setTimeout(() => resolve(new Map()), 3000))
+    ]);
+
+    return rows.map((row) => {
+        const live = liveMap.get(row.stock_id);
+        if (!live) return row;
+
+        const qty = Number(row.quantity) || 0;
+        const avgPrice = Number(row.average_buy_price) || 0;
+        const investedValue = qty * avgPrice;
+        const currentPrice = live.price;
+        const currentValue = qty * currentPrice;
+        const pnl = currentValue - investedValue;
+        const pnlPercent = investedValue > 0 ? (pnl / investedValue) * 100 : 0;
+
+        return {
+            ...row,
+            current_price: currentPrice,
+            current_value: +currentValue.toFixed(2),
+            pnl: +pnl.toFixed(2),
+            pnl_percent: +pnlPercent.toFixed(2),
+            day_change: live.change,
+            day_change_percent: live.change_percent
+        };
+    });
 };
 
 module.exports = {

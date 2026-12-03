@@ -15,6 +15,8 @@ let intervalId = null;
 let isSyncing = false;
 let indicesCache = { data: [], fetchedAt: 0 };
 let liveStocksCache = { data: [], fetchedAt: 0 };
+const symbolQuoteCache = new Map();
+const SYMBOL_QUOTE_TTL_MS = 10000;
 
 // Curated default live Yahoo Finance universe (NSE Nifty + Next50 + Popular Global)
 const DEFAULT_LIVE_YAHOO_SYMBOLS = [
@@ -169,7 +171,7 @@ const upsertQuoteForStock = async (stockId, quote, existingMarketCap = null) => 
 
 /**
  * Fetch real-time quotes from Yahoo Finance for all stocks in PostgreSQL
- * and upsert them into the `market_prices` table.
+ * and batch-upsert them into the `market_prices` table in a single SQL query.
  */
 const syncYahooMarketPrices = async () => {
     if (isSyncing) return { updated: 0, skipped: 0 };
@@ -180,9 +182,8 @@ const syncYahooMarketPrices = async () => {
 
     try {
         const stocksRes = await pool.query(`
-            SELECT s.id, s.symbol, s.exchange, s.market_cap, s.yahoo_symbol, mp.last_price AS existing_price
+            SELECT s.id, s.symbol, s.exchange, s.market_cap, s.yahoo_symbol
             FROM stocks s
-            LEFT JOIN market_prices mp ON s.id = mp.stock_id
             ORDER BY s.id ASC
         `);
 
@@ -197,37 +198,121 @@ const syncYahooMarketPrices = async () => {
             yahooMap.get(ySym).push(stock);
         }
 
-        const allYahooSymbols = Array.from(yahooMap.keys());
-        const chunks = chunkArray(allYahooSymbols, 40);
+        const chunks = chunkArray(Array.from(yahooMap.keys()), 45);
+        const quoteChunks = await Promise.all(
+            chunks.map(async (chunk) => {
+                try {
+                    const res = await yahooFinance.quote(chunk);
+                    return Array.isArray(res) ? res : (res ? [res] : []);
+                } catch (err) {
+                    console.warn("[TradeX Yahoo] Chunk quote warning:", err.message);
+                    return [];
+                }
+            })
+        );
+
+        const now = Date.now();
+        const stockIds = [];
+        const lastPrices = [];
+        const openPrices = [];
+        const dayHighs = [];
+        const dayLows = [];
+        const changes = [];
+        const changePercents = [];
+        const volumes = [];
+        const capUpdateIds = [];
+        const capUpdateValues = [];
         const syncedStockIds = new Set();
 
-        for (const chunk of chunks) {
-            let quotes = [];
-            try {
-                const res = await yahooFinance.quote(chunk);
-                quotes = Array.isArray(res) ? res : (res ? [res] : []);
-            } catch (err) {
-                console.warn("[TradeX Yahoo] Chunk quote warning:", err.message);
-                continue;
-            }
-
+        for (const quotes of quoteChunks) {
             for (const q of quotes) {
+                const price = Number(q?.regularMarketPrice);
+                if (!Number.isFinite(price) || price <= 0) continue;
+
+                const openPrice = Number(q.regularMarketOpen ?? q.regularMarketPreviousClose ?? price);
+                const dayHigh = Number(q.regularMarketDayHigh ?? Math.max(price, openPrice));
+                const dayLow = Number(q.regularMarketDayLow ?? Math.min(price, openPrice));
+                const change = Number(q.regularMarketChange ?? (price - openPrice));
+                const changePercent = Number(
+                    q.regularMarketChangePercent ?? (openPrice > 0 ? (change / openPrice) * 100 : 0)
+                );
+                const volume = Math.max(0, Math.round(Number(q.regularMarketVolume ?? 1000000)));
+                const formattedCap = formatMarketCapCrores(q.marketCap);
+
+                if (q?.symbol) {
+                    symbolQuoteCache.set(String(q.symbol).toUpperCase(), {
+                        price: +price.toFixed(2),
+                        open_price: +openPrice.toFixed(2),
+                        day_high: +dayHigh.toFixed(2),
+                        day_low: +dayLow.toFixed(2),
+                        change: +change.toFixed(2),
+                        change_percent: +changePercent.toFixed(2),
+                        volume,
+                        fetchedAt: now
+                    });
+                }
+
                 const matchedStocks = yahooMap.get(q?.symbol) || [];
                 for (const stock of matchedStocks) {
-                    const didUpdate = await upsertQuoteForStock(stock.id, q, stock.market_cap);
-                    if (didUpdate) {
-                        syncedStockIds.add(stock.id);
-                        updated += 1;
+                    if (syncedStockIds.has(stock.id)) continue;
+                    syncedStockIds.add(stock.id);
+                    stockIds.push(stock.id);
+                    lastPrices.push(+price.toFixed(2));
+                    openPrices.push(+openPrice.toFixed(2));
+                    dayHighs.push(+dayHigh.toFixed(2));
+                    dayLows.push(+dayLow.toFixed(2));
+                    changes.push(+change.toFixed(2));
+                    changePercents.push(+changePercent.toFixed(2));
+                    volumes.push(volume);
+                    updated += 1;
+
+                    if (formattedCap && stock.market_cap !== formattedCap) {
+                        capUpdateIds.push(stock.id);
+                        capUpdateValues.push(formattedCap);
                     }
                 }
             }
         }
 
-        for (const stock of stocks) {
-            if (!syncedStockIds.has(stock.id)) {
-                skipped += 1;
-            }
+        if (stockIds.length > 0) {
+            await pool.query(
+                `INSERT INTO market_prices
+                    (stock_id, last_price, open_price, day_high, day_low, change, change_percent, volume, updated_at)
+                 SELECT u.stock_id, u.last_price, u.open_price, u.day_high, u.day_low, u.change, u.change_percent, u.volume, NOW()
+                 FROM UNNEST(
+                    $1::bigint[],
+                    $2::numeric[],
+                    $3::numeric[],
+                    $4::numeric[],
+                    $5::numeric[],
+                    $6::numeric[],
+                    $7::numeric[],
+                    $8::bigint[]
+                 ) AS u(stock_id, last_price, open_price, day_high, day_low, change, change_percent, volume)
+                 ON CONFLICT (stock_id) DO UPDATE SET
+                    last_price = EXCLUDED.last_price,
+                    open_price = EXCLUDED.open_price,
+                    day_high = EXCLUDED.day_high,
+                    day_low = EXCLUDED.day_low,
+                    change = EXCLUDED.change,
+                    change_percent = EXCLUDED.change_percent,
+                    volume = EXCLUDED.volume,
+                    updated_at = NOW()`,
+                [stockIds, lastPrices, openPrices, dayHighs, dayLows, changes, changePercents, volumes]
+            );
         }
+
+        if (capUpdateIds.length > 0) {
+            await pool.query(
+                `UPDATE stocks AS s
+                 SET market_cap = v.market_cap
+                 FROM UNNEST($1::bigint[], $2::text[]) AS v(id, market_cap)
+                 WHERE s.id = v.id`,
+                [capUpdateIds, capUpdateValues]
+            );
+        }
+
+        skipped = stocks.length - syncedStockIds.size;
 
         // Trigger any pending Limit or Stop-Loss orders against updated prices
         await processPendingOrders().catch((err) =>
@@ -241,6 +326,69 @@ const syncYahooMarketPrices = async () => {
     } finally {
         isSyncing = false;
     }
+};
+
+/**
+ * Fetch live Yahoo Finance quotes for a targeted list of stock rows (e.g., user holdings).
+ * Uses a 10s per-symbol in-memory cache so repeated calls stay fast.
+ */
+const fetchLiveQuotesForStocks = async (stockRows = []) => {
+    const resultMap = new Map();
+    if (!Array.isArray(stockRows) || stockRows.length === 0) return resultMap;
+
+    const now = Date.now();
+    const staleSymbols = [];
+    const rowByYahoo = new Map();
+
+    for (const row of stockRows) {
+        const ySym = toYahooSymbol(row.symbol, row.exchange, row.yahoo_symbol).toUpperCase();
+        rowByYahoo.set(ySym, row);
+        const cached = symbolQuoteCache.get(ySym);
+        if (cached && now - cached.fetchedAt < SYMBOL_QUOTE_TTL_MS) {
+            resultMap.set(row.stock_id || row.id, cached);
+        } else {
+            staleSymbols.push(ySym);
+        }
+    }
+
+    if (staleSymbols.length > 0) {
+        try {
+            const quotes = await yahooFinance.quote(Array.from(new Set(staleSymbols)));
+            const list = Array.isArray(quotes) ? quotes : (quotes ? [quotes] : []);
+            for (const q of list) {
+                const ySym = String(q?.symbol || "").toUpperCase();
+                const price = Number(q?.regularMarketPrice);
+                if (!ySym || !Number.isFinite(price) || price <= 0) continue;
+
+                const openPrice = Number(q.regularMarketOpen ?? q.regularMarketPreviousClose ?? price);
+                const dayHigh = Number(q.regularMarketDayHigh ?? Math.max(price, openPrice));
+                const dayLow = Number(q.regularMarketDayLow ?? Math.min(price, openPrice));
+                const change = Number(q.regularMarketChange ?? (price - openPrice));
+                const changePercent = Number(
+                    q.regularMarketChangePercent ?? (openPrice > 0 ? (change / openPrice) * 100 : 0)
+                );
+                const payload = {
+                    price: +price.toFixed(2),
+                    open_price: +openPrice.toFixed(2),
+                    day_high: +dayHigh.toFixed(2),
+                    day_low: +dayLow.toFixed(2),
+                    change: +change.toFixed(2),
+                    change_percent: +changePercent.toFixed(2),
+                    volume: Math.max(0, Math.round(Number(q.regularMarketVolume ?? 1000000))),
+                    fetchedAt: now
+                };
+                symbolQuoteCache.set(ySym, payload);
+                const row = rowByYahoo.get(ySym);
+                if (row) {
+                    resultMap.set(row.stock_id || row.id, payload);
+                }
+            }
+        } catch (err) {
+            console.warn("[TradeX Yahoo] Targeted quote warning:", err.message);
+        }
+    }
+
+    return resultMap;
 };
 
 /**
@@ -663,6 +811,7 @@ module.exports = {
     startPriceEngine,
     stopPriceEngine,
     syncYahooMarketPrices,
+    fetchLiveQuotesForStocks,
     searchYahooStocks,
     importYahooStock,
     getYahooChartHistory,

@@ -1,5 +1,5 @@
 const pool = require("../config/database");
-const { importYahooStock } = require("./livePriceEngine");
+const { importYahooStock, fetchLiveQuotesForStocks } = require("./livePriceEngine");
 
 // Add a stock to user's watchlist (by stockId or live yahooSymbol)
 const addToWatchlist = async (userId, stockId, yahooSymbol = null) => {
@@ -46,6 +46,7 @@ const getWatchlist = async (userId) => {
             s.company_name,
             s.exchange,
             s.category,
+            s.yahoo_symbol,
             CAST(mp.last_price AS FLOAT) AS last_price,
             CAST(COALESCE(mp.change, 0) AS FLOAT) AS change,
             CAST(COALESCE(mp.change_percent, 0) AS FLOAT) AS change_percent,
@@ -63,8 +64,26 @@ const getWatchlist = async (userId) => {
     `;
 
     const result = await pool.query(query, [userId]);
+    const rows = result.rows;
+    if (rows.length === 0) return rows;
 
-    return result.rows;
+    const liveMap = await Promise.race([
+        fetchLiveQuotesForStocks(rows).catch(() => new Map()),
+        new Promise((resolve) => setTimeout(() => resolve(new Map()), 3000))
+    ]);
+
+    return rows.map((row) => {
+        const live = liveMap.get(row.stock_id);
+        if (!live) return row;
+        return {
+            ...row,
+            last_price: live.price,
+            change: live.change,
+            change_percent: live.change_percent,
+            day_high: live.day_high,
+            day_low: live.day_low
+        };
+    });
 };
 
 // Get one stock from user's watchlist

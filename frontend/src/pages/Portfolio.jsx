@@ -69,9 +69,9 @@ const Portfolio = () => {
         let isMounted = true;
         fetchData(true);
 
-        // Real-time live polling every 4 seconds from PostgreSQL
+        // Live polling every 15 seconds while tab is visible
         const interval = setInterval(() => {
-            if (isMounted) fetchData(false);
+            if (isMounted && !document.hidden) fetchData(false);
         }, 15000);
 
         return () => {
