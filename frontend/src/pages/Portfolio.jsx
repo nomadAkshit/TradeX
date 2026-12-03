@@ -13,7 +13,7 @@ import LoadingSkeleton from "../components/LoadingSkeleton";
 import ErrorMessage from "../components/ErrorMessage";
 
 // Real APIs
-import { getPortfolio } from "../api/portfolio.api";
+import { getPortfolio, getPortfolioAnalytics } from "../api/portfolio.api";
 import { getAccount } from "../api/account.api";
 import { getMarketPrices } from "../api/market.api";
 
@@ -38,6 +38,7 @@ const Portfolio = () => {
     const [holdings, setHoldings] = useState([]);
     const [account, setAccount] = useState(null);
     const [marketPrices, setMarketPrices] = useState([]);
+    const [analytics, setAnalytics] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
@@ -46,15 +47,17 @@ const Portfolio = () => {
             if (isInitial) setLoading(true);
             setError(null);
 
-            const [portfolioRes, accountRes, marketRes] = await Promise.all([
+            const [portfolioRes, accountRes, marketRes, analyticsRes] = await Promise.all([
                 getPortfolio(),
                 getAccount().catch(() => ({ data: null })),
-                getMarketPrices().catch(() => ({ data: [] }))
+                getMarketPrices().catch(() => ({ data: [] })),
+                isInitial ? getPortfolioAnalytics().catch(() => ({ data: null })) : Promise.resolve(null)
             ]);
 
             setHoldings(Array.isArray(portfolioRes.data) ? portfolioRes.data : []);
             if (accountRes?.data) setAccount(accountRes.data);
             if (Array.isArray(marketRes?.data)) setMarketPrices(marketRes.data);
+            if (analyticsRes?.data) setAnalytics(analyticsRes.data);
 
         } catch (err) {
             if (isInitial) {
@@ -210,13 +213,42 @@ const Portfolio = () => {
                             <h1>Investment Portfolio</h1>
                             <p>Track your simulated stock holdings, asset allocation, and real-time database returns.</p>
                         </div>
-                        <button
-                            className="empty-state-btn"
-                            style={{ background: "#2563eb" }}
-                            onClick={() => navigate("/stocks")}
-                        >
-                            + Explore New Stocks
-                        </button>
+                        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                            {analytics?.tradeHistory?.length > 0 && (
+                                <button
+                                    className="empty-state-btn"
+                                    style={{ background: "#1e293b", border: "1px solid #334155" }}
+                                    onClick={() => {
+                                        const headers = ["Order ID", "Symbol", "Type", "Product", "Mode", "Qty", "Executed Price", "Executed At"];
+                                        const escape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+                                        const rows = analytics.tradeHistory.map((t) => [
+                                            t.order_id, t.symbol, t.order_type, t.product_type, t.order_mode,
+                                            t.executed_quantity, Number(t.executed_price || 0).toFixed(2),
+                                            t.executed_at ? new Date(t.executed_at).toISOString() : ""
+                                        ]);
+                                        const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\n");
+                                        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                                        const url = URL.createObjectURL(blob);
+                                        const a = document.createElement("a");
+                                        a.href = url;
+                                        a.download = `tradex-trade-history-${new Date().toISOString().slice(0, 10)}.csv`;
+                                        document.body.appendChild(a);
+                                        a.click();
+                                        document.body.removeChild(a);
+                                        URL.revokeObjectURL(url);
+                                    }}
+                                >
+                                    Export Trade History CSV ↓
+                                </button>
+                            )}
+                            <button
+                                className="empty-state-btn"
+                                style={{ background: "#2563eb" }}
+                                onClick={() => navigate("/stocks")}
+                            >
+                                + Explore New Stocks
+                            </button>
+                        </div>
                     </div>
 
                     {/* Portfolio Summary Stats */}
@@ -254,6 +286,74 @@ const Portfolio = () => {
                         />
                     </div>
 
+                    {/* Risk & Performance Analytics */}
+                    {analytics && (
+                        <div className="dashboard-panel" style={{ marginTop: 24 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: 16 }}>Risk &amp; Performance Analytics</h3>
+                                    <p style={{ color: "#64748b", fontSize: 13, marginTop: 4 }}>Realized performance, drawdown, and risk-adjusted return</p>
+                                </div>
+                            </div>
+
+                            <div className="stats-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", marginBottom: 18 }}>
+                                <StatCard
+                                    title="Realized P&L"
+                                    value={`${analytics.realizedPnL >= 0 ? "+" : ""}₹${analytics.realizedPnL.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                    subtext={`${analytics.winCount}W / ${analytics.lossCount}L closed`}
+                                    trend={analytics.realizedPnL >= 0 ? "up" : "down"}
+                                    icon="💰"
+                                />
+                                <StatCard
+                                    title="Win Rate"
+                                    value={`${analytics.winRatePct}%`}
+                                    subtext="Closed sell trades"
+                                    trend={analytics.winRatePct >= 50 ? "up" : "down"}
+                                    icon="🎯"
+                                />
+                                <StatCard
+                                    title="Max Drawdown"
+                                    value={`${analytics.maxDrawdownPct}%`}
+                                    subtext="Peak-to-trough drop"
+                                    icon="📉"
+                                />
+                                <StatCard
+                                    title="Sharpe Ratio"
+                                    value={String(analytics.sharpeRatio)}
+                                    subtext="Annualized risk/return"
+                                    icon="⚖️"
+                                />
+                            </div>
+
+                            {analytics.equityCurve?.length >= 2 && (() => {
+                                const pts = analytics.equityCurve;
+                                const vals = pts.map((p) => p.equity);
+                                const minV = Math.min(...vals) * 0.998;
+                                const maxV = Math.max(...vals) * 1.002;
+                                const rng = maxV - minV || 1;
+                                const w = 720;
+                                const h = 150;
+                                const pad = 16;
+                                const path = pts
+                                    .map((p, i) => {
+                                        const x = pad + (i / (pts.length - 1 || 1)) * (w - pad * 2);
+                                        const y = h - pad - ((p.equity - minV) / rng) * (h - pad * 2);
+                                        return `${i === 0 ? "M" : "L"} ${x} ${y}`;
+                                    })
+                                    .join(" ");
+                                const eqUp = pts[pts.length - 1].equity >= pts[0].equity;
+                                return (
+                                    <div>
+                                        <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: 6 }}>EQUITY CURVE (₹)</div>
+                                        <svg viewBox={`0 0 ${w} ${h}`} style={{ width: "100%", height: 140 }}>
+                                            <path d={path} fill="none" stroke={eqUp ? "#22c55e" : "#ef4444"} strokeWidth="2.5" strokeLinecap="round" />
+                                        </svg>
+                                    </div>
+                                );
+                            })()}
+                        </div>
+                    )}
+
                     {/* Sector Allocation Breakdown */}
                     {sectorAllocation.length > 0 && (
                         <div className="dashboard-panel" style={{ marginTop: 24 }}>
@@ -264,25 +364,59 @@ const Portfolio = () => {
                                 </div>
                             </div>
 
-                            <div className="allocation-progress-bar">
-                                {sectorAllocation.map((s) => (
-                                    <div
-                                        key={s.sector}
-                                        className="allocation-segment"
-                                        style={{ width: `${s.percentage}%`, background: s.color }}
-                                        title={`${s.sector}: ${s.percentage}%`}
-                                    />
-                                ))}
-                            </div>
+                            <div style={{ display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap", marginTop: 14 }}>
+                                {(() => {
+                                    let cumulative = 0;
+                                    const radius = 42;
+                                    const circumference = 2 * Math.PI * radius;
+                                    return (
+                                        <svg width="110" height="110" viewBox="0 0 110 110" style={{ flexShrink: 0 }}>
+                                            <circle cx="55" cy="55" r={radius} fill="transparent" stroke="#1e293b" strokeWidth="16" />
+                                            {sectorAllocation.map((s) => {
+                                                const dash = (s.percentage / 100) * circumference;
+                                                const offset = -(cumulative / 100) * circumference;
+                                                cumulative += s.percentage;
+                                                return (
+                                                    <circle
+                                                        key={s.sector}
+                                                        cx="55"
+                                                        cy="55"
+                                                        r={radius}
+                                                        fill="transparent"
+                                                        stroke={s.color}
+                                                        strokeWidth="16"
+                                                        strokeDasharray={`${dash} ${circumference}`}
+                                                        strokeDashoffset={offset}
+                                                        transform="rotate(-90 55 55)"
+                                                    />
+                                                );
+                                            })}
+                                        </svg>
+                                    );
+                                })()}
 
-                            <div className="allocation-legend">
-                                {sectorAllocation.map((s) => (
-                                    <div key={s.sector} className="legend-item">
-                                        <span className="legend-dot" style={{ background: s.color }} />
-                                        <span className="legend-name">{s.sector}</span>
-                                        <span className="legend-percent">{s.percentage}%</span>
+                                <div style={{ flex: 1, minWidth: 220 }}>
+                                    <div className="allocation-progress-bar">
+                                        {sectorAllocation.map((s) => (
+                                            <div
+                                                key={s.sector}
+                                                className="allocation-segment"
+                                                style={{ width: `${s.percentage}%`, background: s.color }}
+                                                title={`${s.sector}: ${s.percentage}%`}
+                                            />
+                                        ))}
                                     </div>
-                                ))}
+
+                                    <div className="allocation-legend">
+                                        {sectorAllocation.map((s) => (
+                                            <div key={s.sector} className="legend-item">
+                                                <span className="legend-dot" style={{ background: s.color }} />
+                                                <span className="legend-name">{s.sector}</span>
+                                                <span className="legend-percent">{s.percentage}%</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     )}

@@ -28,3 +28,8 @@ export const getStockPriceHistory = async (stockId, timeframe = "1D") => {
     });
     return response.data;
 };
+
+export const getStockInsights = async (stockId) => {
+    const response = await api.get(`/market/${stockId}/insights`);
+    return response.data;
+};

@@ -58,7 +58,7 @@ const Transactions = () => {
         fetchTransactionsData(true);
 
         const interval = setInterval(() => {
-            if (isMounted) fetchTransactionsData(false);
+            if (isMounted && !document.hidden) fetchTransactionsData(false);
         }, 15000);
 
         return () => {
@@ -85,6 +85,39 @@ const Transactions = () => {
         const start = (currentPage - 1) * itemsPerPage;
         return filteredTransactions.slice(start, start + itemsPerPage);
     }, [filteredTransactions, currentPage, itemsPerPage]);
+
+    const handleExportCsv = () => {
+        if (filteredTransactions.length === 0) return;
+
+        const escapeCell = (val) => {
+            const str = String(val ?? "");
+            return `"${str.replace(/"/g, '""')}"`;
+        };
+
+        const headers = ["ID", "Type", "Amount (INR)", "Description", "Date"];
+        const rows = filteredTransactions.map((tx) => [
+            tx.id,
+            tx.transaction_type,
+            Number(tx.amount || 0).toFixed(2),
+            tx.description || "",
+            tx.created_at ? new Date(tx.created_at).toISOString() : ""
+        ]);
+
+        const csvContent = [
+            headers.map(escapeCell).join(","),
+            ...rows.map((r) => r.map(escapeCell).join(","))
+        ].join("\n");
+
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `tradex-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    };
 
     if (loading) {
         return (
@@ -128,13 +161,23 @@ const Transactions = () => {
                             <h1>Transaction Ledger</h1>
                             <p>Complete financial audit log of all debits, credits, and capital movements in your trading account.</p>
                         </div>
-                        <button
-                            className="empty-state-btn"
-                            style={{ background: "#2563eb" }}
-                            onClick={() => navigate("/dashboard")}
-                        >
-                            Overview Dashboard →
-                        </button>
+                        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                            <button
+                                className="empty-state-btn"
+                                style={{ background: "#1e293b", border: "1px solid #334155" }}
+                                onClick={handleExportCsv}
+                                disabled={filteredTransactions.length === 0}
+                            >
+                                Export CSV ↓
+                            </button>
+                            <button
+                                className="empty-state-btn"
+                                style={{ background: "#2563eb" }}
+                                onClick={() => navigate("/dashboard")}
+                            >
+                                Overview Dashboard →
+                            </button>
+                        </div>
                     </div>
 
                     {/* Filter and Search Bar */}

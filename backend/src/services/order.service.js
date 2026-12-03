@@ -1,6 +1,43 @@
+const crypto = require("crypto");
 const pool = require("../config/database");
 
 const INTRADAY_MARGIN_FACTOR = 0.2; // 5x Intraday leverage (20% margin)
+
+const createBracketExitOrders = async (client, {
+    accountId,
+    stockId,
+    productType,
+    quantity,
+    parentOrderId,
+    stopLossPrice,
+    targetPrice
+}) => {
+    const hasSL = stopLossPrice && Number(stopLossPrice) > 0;
+    const hasTarget = targetPrice && Number(targetPrice) > 0;
+    const ocoGroupId = hasSL && hasTarget ? crypto.randomUUID() : null;
+
+    if (hasSL) {
+        await client.query(
+            `INSERT INTO orders (
+                account_id, stock_id, order_type, product_type, order_mode,
+                quantity, order_price, stop_loss_price, parent_order_id, oco_group_id, status
+            )
+            VALUES ($1, $2, 'SELL', $3, 'SL', $4, $5, $5, $6, $7, 'PENDING')`,
+            [accountId, stockId, productType, quantity, Number(stopLossPrice), parentOrderId, ocoGroupId]
+        );
+    }
+
+    if (hasTarget) {
+        await client.query(
+            `INSERT INTO orders (
+                account_id, stock_id, order_type, product_type, order_mode,
+                quantity, order_price, limit_price, parent_order_id, oco_group_id, status
+            )
+            VALUES ($1, $2, 'SELL', $3, 'LIMIT', $4, $5, $5, $6, $7, 'PENDING')`,
+            [accountId, stockId, productType, quantity, Number(targetPrice), parentOrderId, ocoGroupId]
+        );
+    }
+};
 
 // Get all orders for a user
 const getOrdersByUserId = async (userId) => {
@@ -91,6 +128,12 @@ const buyStock = async (userId, stockId, quantity, options = {}) => {
 
     if (orderMode === "LIMIT" && (!limitPrice || Number(limitPrice) <= 0)) {
         const error = new Error("Limit price is required for LIMIT orders");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (orderMode === "BRACKET" && ((!stopLossPrice || Number(stopLossPrice) <= 0) || (!targetPrice || Number(targetPrice) <= 0))) {
+        const error = new Error("Both Stop-Loss price and Target price are required for BRACKET orders");
         error.statusCode = 400;
         throw error;
     }
@@ -275,29 +318,16 @@ const buyStock = async (userId, stockId, quantity, options = {}) => {
             ]
         );
 
-        // Auto-create protective Stop-Loss SELL order if requested
-        if (stopLossPrice && Number(stopLossPrice) > 0) {
-            await client.query(
-                `INSERT INTO orders (
-                    account_id, stock_id, order_type, product_type, order_mode,
-                    quantity, order_price, stop_loss_price, status
-                )
-                VALUES ($1, $2, 'SELL', $3, 'SL', $4, $5, $5, 'PENDING')`,
-                [account.id, stock.id, productType, quantity, Number(stopLossPrice)]
-            );
-        }
-
-        // Auto-create Target SELL order if requested
-        if (targetPrice && Number(targetPrice) > 0) {
-            await client.query(
-                `INSERT INTO orders (
-                    account_id, stock_id, order_type, product_type, order_mode,
-                    quantity, order_price, limit_price, status
-                )
-                VALUES ($1, $2, 'SELL', $3, 'LIMIT', $4, $5, $5, 'PENDING')`,
-                [account.id, stock.id, productType, quantity, Number(targetPrice)]
-            );
-        }
+        // Auto-create linked OCO Bracket exit SELL orders (SL & Target) if requested
+        await createBracketExitOrders(client, {
+            accountId: account.id,
+            stockId: stock.id,
+            productType,
+            quantity,
+            parentOrderId: order.id,
+            stopLossPrice,
+            targetPrice
+        });
 
         await client.query("COMMIT");
 
@@ -557,7 +587,7 @@ const processPendingOrders = async () => {
     const pendingRes = await pool.query(`
         SELECT o.id, o.account_id, o.stock_id, o.order_type, o.product_type, o.order_mode,
                o.quantity, o.limit_price, o.stop_loss_price, o.target_price, o.margin_used,
-               s.symbol, mp.last_price
+               o.oco_group_id, s.symbol, mp.last_price
         FROM orders o
         INNER JOIN stocks s ON o.stock_id = s.id
         INNER JOIN market_prices mp ON o.stock_id = mp.stock_id
@@ -619,6 +649,16 @@ const processPendingOrders = async () => {
                         `Limit BUY executed for ${ord.quantity} shares of ${ord.symbol} @ ₹${livePrice}`
                     ]
                 );
+
+                await createBracketExitOrders(client, {
+                    accountId: ord.account_id,
+                    stockId: ord.stock_id,
+                    productType: ord.product_type,
+                    quantity: ord.quantity,
+                    parentOrderId: ord.id,
+                    stopLossPrice: ord.stop_loss_price,
+                    targetPrice: ord.target_price
+                });
             } else if (ord.order_type === "SELL") {
                 const holdRes = await client.query(
                     `SELECT id, quantity, average_buy_price FROM holdings WHERE account_id = $1 AND stock_id = $2 FOR UPDATE`,
@@ -661,6 +701,16 @@ const processPendingOrders = async () => {
                         `${ord.order_mode} SELL triggered for ${ord.quantity} shares of ${ord.symbol} @ ₹${livePrice}. Realized P&L: ${pnl}`
                     ]
                 );
+
+                // OCO: Cancel sibling exit order in the same bracket group
+                if (ord.oco_group_id) {
+                    await client.query(
+                        `UPDATE orders
+                         SET status = 'CANCELLED', updated_at = CURRENT_TIMESTAMP
+                         WHERE oco_group_id = $1 AND id <> $2 AND status = 'PENDING'`,
+                        [ord.oco_group_id, ord.id]
+                    );
+                }
             }
 
             await client.query("COMMIT");

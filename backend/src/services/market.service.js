@@ -4,7 +4,8 @@ const {
     getLiveMarketIndices,
     getLiveMarketStocks,
     syncYahooMarketPrices,
-    fetchLiveQuotesForStocks
+    fetchLiveQuotesForStocks,
+    getYahooStockInsights
 } = require("./livePriceEngine");
 
 const ALLOWED_TIMEFRAMES = ["1D", "1W", "1M", "3M", "1Y"];
@@ -136,10 +137,22 @@ const getLiveStocks = async (query = "") => {
     return getLiveMarketStocks(query);
 };
 
+const getStockInsights = async (stockId) => {
+    const stockRes = await pool.query(
+        `SELECT id, symbol, exchange, yahoo_symbol FROM stocks WHERE id = $1`,
+        [stockId]
+    );
+    const stock = stockRes.rows[0];
+    if (!stock) return null;
+
+    return getYahooStockInsights(stock.symbol, stock.exchange, stock.yahoo_symbol);
+};
+
 module.exports = {
     getAllMarketPrices,
     getMarketPriceByStockId,
     getStockPriceHistory,
     getMarketIndices,
-    getLiveStocks
+    getLiveStocks,
+    getStockInsights
 };

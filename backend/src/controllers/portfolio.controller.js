@@ -18,6 +18,19 @@ const getMyPortfolio = async (req, res, next) => {
     }
 };
 
+const getMyPortfolioAnalytics = async (req, res, next) => {
+    try {
+        const analytics = await portfolioService.getPortfolioAnalytics(req.user.userId);
+        return res.status(200).json({
+            success: true,
+            data: analytics
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = {
-    getMyPortfolio
+    getMyPortfolio,
+    getMyPortfolioAnalytics
 };

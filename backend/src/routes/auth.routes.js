@@ -3,16 +3,27 @@ const router = express.Router();
 
 const authController = require("../controllers/auth.controller");
 const authenticateToken = require("../middleware/auth.middleware");
+const { createRateLimiter } = require("../middleware/rate-limit.middleware");
+
+const authRateLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    message: "Too many authentication attempts. Please try again in a few minutes."
+});
 
 // Email verification link endpoints
 router.get("/verify-email", authController.verifyEmail);
-router.post("/resend-verification", authController.resendVerification);
+router.post("/resend-verification", authRateLimiter, authController.resendVerification);
+
+// Password reset endpoints
+router.post("/forgot-password", authRateLimiter, authController.forgotPassword);
+router.post("/reset-password", authRateLimiter, authController.resetPassword);
 
 // Registration validation is handled in auth.controller.js
-router.post("/register", authController.register);
+router.post("/register", authRateLimiter, authController.register);
 
 // Login validation is handled in auth.controller.js
-router.post("/login", authController.login);
+router.post("/login", authRateLimiter, authController.login);
 
 // Protected user profile
 router.get("/profile", authenticateToken, authController.getProfile);

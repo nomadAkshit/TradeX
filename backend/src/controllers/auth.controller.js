@@ -275,11 +275,66 @@ const logout = (req, res, next) => {
 };
 
 
+// POST /api/auth/forgot-password
+const forgotPassword = async (req, res, next) => {
+    try {
+        const { email } = req.body || {};
+        if (typeof email !== "string" || !email.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Email is required"
+            });
+        }
+
+        const normalizedEmail = email.trim().toLowerCase();
+        await authService.requestPasswordReset(normalizedEmail);
+
+        return res.status(200).json({
+            success: true,
+            message: "If an account exists for that email, a password reset link has been sent."
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+// POST /api/auth/reset-password
+const resetPassword = async (req, res, next) => {
+    try {
+        const { token, password } = req.body || {};
+        if (typeof token !== "string" || !token.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Reset token is required"
+            });
+        }
+
+        if (typeof password !== "string" || password.length < 8) {
+            return res.status(400).json({
+                success: false,
+                message: "Password must be at least 8 characters long"
+            });
+        }
+
+        await authService.resetPassword(token, password);
+
+        return res.status(200).json({
+            success: true,
+            message: "Password reset successful. You can now log in with your new password."
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+
 module.exports = {
     resendVerification,
     verifyEmail,
     register,
     login,
     getProfile,
-    logout
+    logout,
+    forgotPassword,
+    resetPassword
 };

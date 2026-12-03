@@ -12,4 +12,10 @@ router.get(
     portfolioController.getMyPortfolio
 );
 
+router.get(
+    "/analytics",
+    authenticateToken,
+    portfolioController.getMyPortfolioAnalytics
+);
+
 module.exports = router;

@@ -105,10 +105,40 @@ const getLiveStocks = async (req, res, next) => {
     }
 };
 
+const getStockInsights = async (req, res, next) => {
+    try {
+        const stockId = Number(req.params.stockId);
+
+        if (!Number.isInteger(stockId) || stockId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid stock ID"
+            });
+        }
+
+        const insights = await marketService.getStockInsights(stockId);
+        if (!insights) {
+            return res.status(404).json({
+                success: false,
+                message: "Stock not found"
+            });
+        }
+
+        res.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
+        return res.status(200).json({
+            success: true,
+            data: insights
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = {
     getAllMarketPrices,
     getMarketPriceByStockId,
     getStockPriceHistory,
     getMarketIndices,
-    getLiveStocks
+    getLiveStocks,
+    getStockInsights
 };

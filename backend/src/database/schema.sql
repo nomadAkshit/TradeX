@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS orders (
         CHECK (product_type IN ('DELIVERY', 'INTRADAY')),
 
     CONSTRAINT valid_order_mode
-        CHECK (order_mode IN ('MARKET', 'LIMIT', 'SL')),
+        CHECK (order_mode IN ('MARKET', 'LIMIT', 'SL', 'BRACKET')),
 
     CONSTRAINT valid_order_status
         CHECK (status IN ('PENDING', 'EXECUTED', 'CANCELLED', 'REJECTED')),
@@ -201,6 +201,43 @@ CREATE TABLE IF NOT EXISTS email_verifications (
     used BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS password_resets (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token VARCHAR(128) NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Bracket / OCO order linking
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS parent_order_id BIGINT REFERENCES orders(id) ON DELETE SET NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS oco_group_id VARCHAR(64);
+CREATE INDEX IF NOT EXISTS idx_orders_oco_group ON orders (oco_group_id) WHERE oco_group_id IS NOT NULL;
+
+-- Price Alerts & In-App Notifications
+CREATE TABLE IF NOT EXISTS price_alerts (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    stock_id BIGINT NOT NULL REFERENCES stocks(id) ON DELETE CASCADE,
+    target_price NUMERIC(18, 2) NOT NULL CHECK (target_price > 0),
+    condition VARCHAR(10) NOT NULL CHECK (condition IN ('ABOVE', 'BELOW')),
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'TRIGGERED', 'CANCELLED')),
+    triggered_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_price_alerts_active ON price_alerts (status) WHERE status = 'ACTIVE';
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(160) NOT NULL,
+    message TEXT NOT NULL,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications (user_id, created_at DESC);
 
 -- Performance indexes for hot queries
 CREATE INDEX IF NOT EXISTS idx_orders_account_created ON orders (account_id, created_at DESC);

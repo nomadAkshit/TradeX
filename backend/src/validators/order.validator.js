@@ -6,7 +6,7 @@ const orderSchema = z.object({
         quantity: z.coerce.number().int().positive("Quantity must be a positive integer")
             .max(1000000, "Quantity cannot exceed 1,000,000 shares per order"),
         productType: z.enum(["DELIVERY", "INTRADAY"]).optional().default("DELIVERY"),
-        orderMode: z.enum(["MARKET", "LIMIT", "SL"]).optional().default("MARKET"),
+        orderMode: z.enum(["MARKET", "LIMIT", "SL", "BRACKET"]).optional().default("MARKET"),
         limitPrice: z.coerce.number().positive("Limit price must be greater than 0").optional().nullable(),
         stopLossPrice: z.coerce.number().positive("Stop-loss price must be greater than 0").optional().nullable(),
         targetPrice: z.coerce.number().positive("Target price must be greater than 0").optional().nullable()

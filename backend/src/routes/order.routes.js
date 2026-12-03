@@ -5,6 +5,13 @@ const router = express.Router();
 const orderController = require("../controllers/order.controller");
 const authenticateToken = require("../middleware/auth.middleware");
 const validate = require("../middleware/validate.middleware");
+const { createRateLimiter } = require("../middleware/rate-limit.middleware");
+
+const orderRateLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 30,
+    message: "Too many order requests. Please slow down."
+});
 
 const {
     buyOrderSchema,
@@ -27,6 +34,7 @@ router.get(
 router.post(
     "/buy",
     authenticateToken,
+    orderRateLimiter,
     validate(buyOrderSchema),
     orderController.buyStock
 );
@@ -35,6 +43,7 @@ router.post(
 router.post(
     "/sell",
     authenticateToken,
+    orderRateLimiter,
     validate(sellOrderSchema),
     orderController.sellStock
 );

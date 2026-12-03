@@ -7,9 +7,10 @@ import PriceChart from "../components/PriceChart";
 import LoadingSkeleton from "../components/LoadingSkeleton";
 import ErrorMessage from "../components/ErrorMessage";
 
-import { getMarketPriceByStockId, getStockPriceHistory } from "../api/market.api";
+import { getMarketPriceByStockId, getStockPriceHistory, getStockInsights } from "../api/market.api";
 import { buyStock, sellStock, getOrders } from "../api/order.api";
 import { getWatchlist, addToWatchlist, removeFromWatchlist } from "../api/watchlist.api";
+import { createPriceAlert } from "../api/alert.api";
 import { getAccount } from "../api/account.api";
 import { getPortfolio } from "../api/portfolio.api";
 
@@ -19,6 +20,7 @@ const StockDetails = () => {
 
     const [stock, setStock] = useState(null);
     const [chartData, setChartData] = useState({});
+    const [insights, setInsights] = useState({ fundamentals: null, news: [] });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
@@ -38,6 +40,11 @@ const StockDetails = () => {
 
     const [submitting, setSubmitting] = useState(false);
     const [orderMessage, setOrderMessage] = useState(null);
+
+    // Price Alert state
+    const [alertPrice, setAlertPrice] = useState("");
+    const [alertCondition, setAlertCondition] = useState("ABOVE");
+    const [alertStatusMsg, setAlertStatusMsg] = useState("");
 
     const refreshUserContext = async (symbol) => {
         const [accRes, portRes, ordersRes] = await Promise.all([
@@ -101,6 +108,17 @@ const StockDetails = () => {
         };
 
         fetchData();
+
+        getStockInsights(stockId)
+            .then((res) => {
+                if (isMounted && res?.data) {
+                    setInsights({
+                        fundamentals: res.data.fundamentals || null,
+                        news: Array.isArray(res.data.news) ? res.data.news : []
+                    });
+                }
+            })
+            .catch(() => {});
 
         const interval = setInterval(async () => {
             try {
@@ -301,29 +319,87 @@ const StockDetails = () => {
                             </div>
 
                             <div className="dashboard-panel" style={{ marginTop: 0 }}>
-                                <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>Key Market Metrics</h3>
+                                <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>Key Market Metrics &amp; Fundamentals</h3>
 
                                 <div className="stock-info-row">
                                     <span>Day High / Low</span>
                                     <strong>₹{Number(stock.day_high || currentPrice).toFixed(2)} / ₹{Number(stock.day_low || currentPrice).toFixed(2)}</strong>
                                 </div>
                                 <div className="stock-info-row">
+                                    <span>52-Week High / Low</span>
+                                    <strong>
+                                        {insights.fundamentals?.fiftyTwoWeekHigh
+                                            ? `₹${insights.fundamentals.fiftyTwoWeekHigh.toFixed(2)} / ₹${Number(insights.fundamentals.fiftyTwoWeekLow || 0).toFixed(2)}`
+                                            : "—"}
+                                    </strong>
+                                </div>
+                                <div className="stock-info-row">
                                     <span>Open Price</span>
                                     <strong>₹{Number(stock.open_price || currentPrice).toFixed(2)}</strong>
                                 </div>
                                 <div className="stock-info-row">
-                                    <span>Volume</span>
-                                    <strong>{Number(stock.volume || 1000000).toLocaleString("en-IN")}</strong>
+                                    <span>Volume / Avg (3M)</span>
+                                    <strong>
+                                        {Number(stock.volume || 1000000).toLocaleString("en-IN")}
+                                        {insights.fundamentals?.averageVolume
+                                            ? ` / ${insights.fundamentals.averageVolume.toLocaleString("en-IN")}`
+                                            : ""}
+                                    </strong>
+                                </div>
+                                <div className="stock-info-row">
+                                    <span>P/E Ratio • EPS (TTM)</span>
+                                    <strong>
+                                        {insights.fundamentals?.trailingPE ?? "—"} • {insights.fundamentals?.epsTrailingTwelveMonths != null ? `₹${insights.fundamentals.epsTrailingTwelveMonths}` : "—"}
+                                    </strong>
+                                </div>
+                                <div className="stock-info-row">
+                                    <span>P/B Ratio • Div Yield</span>
+                                    <strong>
+                                        {insights.fundamentals?.priceToBook ?? "—"} • {insights.fundamentals?.dividendYield != null ? `${insights.fundamentals.dividendYield}%` : "—"}
+                                    </strong>
                                 </div>
                                 <div className="stock-info-row">
                                     <span>Market Capitalization</span>
-                                    <strong>{stock.market_cap || "—"}</strong>
+                                    <strong>{insights.fundamentals?.marketCap || stock.market_cap || "—"}</strong>
                                 </div>
                                 <div className="stock-info-row" style={{ borderBottom: "none" }}>
                                     <span>Exchange Segment</span>
                                     <strong>{stock.exchange || "NSE"} Equities</strong>
                                 </div>
                             </div>
+
+                            {insights.news.length > 0 && (
+                                <div className="dashboard-panel" style={{ marginTop: 0 }}>
+                                    <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>Recent Company News</h3>
+                                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                                        {insights.news.map((item) => (
+                                            <a
+                                                key={item.uuid}
+                                                href={item.link}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                style={{
+                                                    display: "block",
+                                                    padding: "10px 12px",
+                                                    borderRadius: 8,
+                                                    background: "rgba(255,255,255,0.03)",
+                                                    border: "1px solid rgba(148,163,184,0.12)",
+                                                    textDecoration: "none",
+                                                    color: "inherit"
+                                                }}
+                                            >
+                                                <div style={{ fontSize: 13.5, fontWeight: 500, color: "#e2e8f0", marginBottom: 4 }}>
+                                                    {item.title}
+                                                </div>
+                                                <div style={{ fontSize: 12, color: "#94a3b8" }}>
+                                                    {item.publisher}
+                                                    {item.publishedAt ? ` • ${new Date(item.publishedAt).toLocaleDateString("en-IN")}` : ""}
+                                                </div>
+                                            </a>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         {/* Right column: Pro Order Execution Ticket & History */}
@@ -354,16 +430,16 @@ const StockDetails = () => {
                                     </button>
                                 </div>
 
-                                {/* Order Mode: Market vs Limit vs Stop-Loss */}
+                                {/* Order Mode: Market vs Limit vs Stop-Loss vs Bracket */}
                                 <div className="pro-tabs" style={{ marginBottom: 14 }}>
-                                    {["MARKET", "LIMIT", "SL"].map((m) => (
+                                    {["MARKET", "LIMIT", "SL", "BRACKET"].map((m) => (
                                         <button
                                             key={m}
                                             type="button"
                                             className={`pro-tab ${orderMode === m ? "active" : ""}`}
                                             onClick={() => setOrderMode(m)}
                                         >
-                                            {m === "SL" ? "Stop-Loss" : m.charAt(0) + m.slice(1).toLowerCase()}
+                                            {m === "SL" ? "Stop-Loss" : m === "BRACKET" ? "Bracket (OCO)" : m.charAt(0) + m.slice(1).toLowerCase()}
                                         </button>
                                     ))}
                                 </div>
@@ -394,7 +470,7 @@ const StockDetails = () => {
                                 <div className="pro-risk-grid">
                                     <div>
                                         <label htmlFor="sl-price">
-                                            {orderMode === "SL" ? "SL Trigger Price (₹)" : "Stop-Loss (Optional)"}
+                                            {orderMode === "SL" ? "SL Trigger Price (₹)" : orderMode === "BRACKET" ? "Stop-Loss (Required ₹)" : "Stop-Loss (Optional)"}
                                         </label>
                                         <input
                                             id="sl-price"
@@ -511,6 +587,60 @@ const StockDetails = () => {
                                     <p style={{ color: "#8b92a5", fontSize: 13, textAlign: "center", padding: "16px 0" }}>
                                         No orders placed for {stock.symbol} yet.
                                     </p>
+                                )}
+                            </div>
+
+                            {/* Price Alert Widget */}
+                            <div className="dashboard-panel" style={{ marginTop: 0 }}>
+                                <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>Set Price Alert</h3>
+                                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                                    <select
+                                        value={alertCondition}
+                                        onChange={(e) => setAlertCondition(e.target.value)}
+                                        style={{
+                                            padding: "8px 10px",
+                                            borderRadius: 6,
+                                            background: "#0f172a",
+                                            color: "#e2e8f0",
+                                            border: "1px solid #334155"
+                                        }}
+                                    >
+                                        <option value="ABOVE">Crosses Above</option>
+                                        <option value="BELOW">Drops Below</option>
+                                    </select>
+                                    <input
+                                        type="number"
+                                        step="0.05"
+                                        min="0.05"
+                                        placeholder={`e.g. ${(currentPrice * 1.02).toFixed(2)}`}
+                                        value={alertPrice}
+                                        onChange={(e) => setAlertPrice(e.target.value)}
+                                        style={{ flex: 1, minWidth: 110, margin: 0 }}
+                                    />
+                                    <button
+                                        type="button"
+                                        className="empty-state-btn"
+                                        style={{ background: "#2563eb", padding: "9px 14px" }}
+                                        onClick={async () => {
+                                            setAlertStatusMsg("");
+                                            try {
+                                                await createPriceAlert({
+                                                    stockId: Number(stockId),
+                                                    targetPrice: Number(alertPrice),
+                                                    condition: alertCondition
+                                                });
+                                                setAlertStatusMsg("Alert active! We'll notify you by email & bell.");
+                                                setAlertPrice("");
+                                            } catch (err) {
+                                                setAlertStatusMsg(err.response?.data?.message || "Failed to set alert");
+                                            }
+                                        }}
+                                    >
+                                        Notify Me
+                                    </button>
+                                </div>
+                                {alertStatusMsg && (
+                                    <p style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 8 }}>{alertStatusMsg}</p>
                                 )}
                             </div>
                         </div>

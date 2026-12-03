@@ -11,6 +11,8 @@ const orderRoutes = require("./routes/order.routes");
 const marketRoutes = require("./routes/market.routes");
 const transactionRoutes = require("./routes/transaction.routes");
 const watchlistRoutes = require("./routes/watchlist.routes");
+const alertRoutes = require("./routes/alert.routes");
+const cronRoutes = require("./routes/cron.routes");
 
 // Import error handlers
 const errorHandler = require("./middleware/error.middleware");
@@ -107,6 +109,8 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/market", marketRoutes);
 app.use("/api/transactions", transactionRoutes);
 app.use("/api/watchlist", watchlistRoutes);
+app.use("/api/alerts", alertRoutes);
+app.use("/api/cron", cronRoutes);
 
 // ========================================
 // 6. ERROR HANDLING

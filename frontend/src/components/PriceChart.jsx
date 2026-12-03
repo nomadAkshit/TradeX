@@ -9,6 +9,7 @@ const PriceChart = ({
     const timeframes = ["1D", "1W", "1M", "3M", "1Y"];
     const points = chartData[currentTimeframe] || [];
     const [hoveredIndex, setHoveredIndex] = useState(null);
+    const [showSma, setShowSma] = useState(false);
 
     const padding = { top: 20, right: 20, bottom: 30, left: 20 };
     const svgWidth = 800;
@@ -44,6 +45,19 @@ const PriceChart = ({
         .map((d, i) => `${i === 0 ? "M" : "L"} ${getX(i)} ${getY(d.price)}`)
         .join(" ");
 
+    const smaWindow = Math.min(20, Math.max(3, Math.floor(points.length / 3)));
+    const smaPath =
+        showSma && points.length >= smaWindow
+            ? points
+                  .map((_, i) => {
+                      const start = Math.max(0, i - smaWindow + 1);
+                      const slice = points.slice(start, i + 1);
+                      const avg = slice.reduce((acc, p) => acc + p.price, 0) / slice.length;
+                      return `${i === 0 ? "M" : "L"} ${getX(i)} ${getY(avg)}`;
+                  })
+                  .join(" ")
+            : "";
+
     const areaPoints = points.length
         ? `${pathPoints} L ${getX(points.length - 1)} ${
               svgHeight - padding.bottom
@@ -58,6 +72,15 @@ const PriceChart = ({
                 </span>
 
                 <div className="chart-timeframes">
+                    <button
+                        type="button"
+                        className={`chart-time-btn ${showSma ? "active" : ""}`}
+                        onClick={() => setShowSma((prev) => !prev)}
+                        title="Toggle Simple Moving Average overlay"
+                        style={showSma ? { borderColor: "#f59e0b", color: "#f59e0b" } : undefined}
+                    >
+                        SMA {smaWindow || 20}
+                    </button>
                     {timeframes.map((tf) => (
                         <button
                             key={tf}
@@ -122,6 +145,18 @@ const PriceChart = ({
                             strokeLinecap="round"
                             strokeLinejoin="round"
                         />
+
+                        {smaPath && (
+                            <path
+                                d={smaPath}
+                                fill="none"
+                                stroke="#f59e0b"
+                                strokeWidth="1.75"
+                                strokeDasharray="5 4"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            />
+                        )}
 
                         {points.map((d, i) => {
                             const x = getX(i);

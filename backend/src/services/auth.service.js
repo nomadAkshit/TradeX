@@ -280,10 +280,114 @@ const getUserProfile = async (userId) => {
     return result.rows[0];
 };
 
+const requestPasswordReset = async (email) => {
+    const userRes = await pool.query(
+        `SELECT id, name, email FROM users WHERE email = $1`,
+        [email]
+    );
+
+    // Avoid leaking whether an email is registered
+    if (userRes.rows.length === 0) {
+        return { sent: true };
+    }
+
+    const user = userRes.rows[0];
+    const resetToken = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+    await pool.query(
+        `INSERT INTO password_resets (user_id, token, expires_at)
+         VALUES ($1, $2, $3)`,
+        [user.id, resetToken, expiresAt]
+    );
+
+    const frontendUrl = resolveFrontendUrl();
+    const resetLink = `${frontendUrl}/reset-password?token=${resetToken}`;
+
+    await sendMail({
+        to: user.email,
+        subject: "TradeX — Reset Your Password",
+        text: `Hi ${user.name},\n\nClick the link below to reset your TradeX password:\n${resetLink}\n\nThis link expires in 1 hour. If you did not request this, you can safely ignore this email.`,
+        html: `
+            <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; background: #0f1117; color: #f4f4f5; border-radius: 12px;">
+                <h2 style="margin: 0 0 12px; color: #ffffff;">Trade<span style="color: #3b82f6;">X</span> Password Reset</h2>
+                <p style="color: #cbd5e1; line-height: 1.6;">Hi ${user.name},</p>
+                <p style="color: #cbd5e1; line-height: 1.6;">We received a request to reset your password. Click below to choose a new password:</p>
+                <p style="margin: 24px 0;">
+                    <a href="${resetLink}" style="display: inline-block; padding: 12px 24px; background: #3b82f6; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600;">
+                        Reset Password
+                    </a>
+                </p>
+                <p style="color: #8b92a5; font-size: 12px;">Or copy this link: ${resetLink}</p>
+                <p style="color: #64748b; font-size: 12px;">This link expires in 1 hour.</p>
+            </div>
+        `
+    });
+
+    return { sent: true };
+};
+
+const resetPassword = async (token, newPassword) => {
+    const cleanToken = String(token || "").trim();
+    if (!cleanToken) {
+        const error = new Error("Reset token is required");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const client = await pool.connect();
+    try {
+        await client.query("BEGIN");
+
+        const tokenRes = await client.query(
+            `SELECT id, user_id, expires_at, used
+             FROM password_resets
+             WHERE token = $1
+             FOR UPDATE`,
+            [cleanToken]
+        );
+
+        if (tokenRes.rows.length === 0) {
+            const error = new Error("Invalid or expired password reset link");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const record = tokenRes.rows[0];
+        if (record.used || new Date(record.expires_at) < new Date()) {
+            const error = new Error("This password reset link has expired or already been used");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const passwordHash = await bcrypt.hash(newPassword, 12);
+
+        await client.query(
+            `UPDATE users SET password_hash = $1 WHERE id = $2`,
+            [passwordHash, record.user_id]
+        );
+
+        await client.query(
+            `UPDATE password_resets SET used = TRUE WHERE id = $1`,
+            [record.id]
+        );
+
+        await client.query("COMMIT");
+        return { reset: true };
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
+};
+
 module.exports = {
     registerUser,
     resendVerificationLink,
     verifyEmailToken,
     loginUser,
-    getUserProfile
+    getUserProfile,
+    requestPasswordReset,
+    resetPassword
 };

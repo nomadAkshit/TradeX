@@ -1,6 +1,7 @@
 const pool = require("../config/database");
 const YahooFinance = require("yahoo-finance2").default;
 const { processPendingOrders } = require("./order.service");
+const { processPriceAlerts } = require("./alert.service");
 
 const yahooFinance = new YahooFinance({
     suppressNotices: ["yahooSurvey"]
@@ -17,6 +18,8 @@ let indicesCache = { data: [], fetchedAt: 0 };
 let liveStocksCache = { data: [], fetchedAt: 0 };
 const symbolQuoteCache = new Map();
 const SYMBOL_QUOTE_TTL_MS = 10000;
+const stockInsightsCache = new Map();
+const INSIGHTS_TTL_MS = 5 * 60 * 1000;
 
 // Curated default live Yahoo Finance universe (NSE Nifty + Next50 + Popular Global)
 const DEFAULT_LIVE_YAHOO_SYMBOLS = [
@@ -314,9 +317,14 @@ const syncYahooMarketPrices = async () => {
 
         skipped = stocks.length - syncedStockIds.size;
 
-        // Trigger any pending Limit or Stop-Loss orders against updated prices
+        // Trigger any pending Limit, Stop-Loss, or Bracket OCO orders against updated prices
         await processPendingOrders().catch((err) =>
             console.warn("[TradeX] Pending order processor warning:", err.message)
+        );
+
+        // Evaluate active price alerts and dispatch notifications/emails
+        await processPriceAlerts().catch((err) =>
+            console.warn("[TradeX] Price alert processor warning:", err.message)
         );
 
         return { updated, skipped };
@@ -458,7 +466,7 @@ const searchYahooStocks = async (query) => {
         for (const q of list) {
             if (q?.symbol) liveMap.set(q.symbol.toUpperCase(), q);
         }
-    } catch (_) {}
+    } catch (_) { }
 
     return candidates
         .map((c) => {
@@ -508,7 +516,7 @@ const importYahooStock = async (rawSymbol) => {
                 yahooSymbol = `${input}.NS`;
                 quote = nsQuote;
             }
-        } catch (_) {}
+        } catch (_) { }
 
         if (!quote) {
             quote = await yahooFinance.quote(input);
@@ -807,11 +815,53 @@ const getLiveMarketStocks = async (searchQuery = "") => {
     return liveStocksCache.data;
 };
 
+/**
+ * Fetch key fundamentals and recent company news from Yahoo Finance (5-min cache).
+ */
+const getYahooStockInsights = async (symbol, exchange = "NSE", explicitYahooSymbol = null) => {
+    const ySym = toYahooSymbol(symbol, exchange, explicitYahooSymbol);
+    const now = Date.now();
+    const cached = stockInsightsCache.get(ySym);
+    if (cached && now - cached.fetchedAt < INSIGHTS_TTL_MS) {
+        return cached.data;
+    }
+
+    const [quoteRes, searchRes] = await Promise.all([
+        yahooFinance.quote(ySym).catch(() => null),
+        yahooFinance.search(symbol, { newsCount: 5, quotesCount: 0 }).catch(() => null)
+    ]);
+
+    const q = quoteRes || {};
+    const fundamentals = {
+        fiftyTwoWeekHigh: Number.isFinite(Number(q.fiftyTwoWeekHigh)) ? +Number(q.fiftyTwoWeekHigh).toFixed(2) : null,
+        fiftyTwoWeekLow: Number.isFinite(Number(q.fiftyTwoWeekLow)) ? +Number(q.fiftyTwoWeekLow).toFixed(2) : null,
+        trailingPE: Number.isFinite(Number(q.trailingPE)) ? +Number(q.trailingPE).toFixed(2) : null,
+        epsTrailingTwelveMonths: Number.isFinite(Number(q.epsTrailingTwelveMonths)) ? +Number(q.epsTrailingTwelveMonths).toFixed(2) : null,
+        dividendYield: Number.isFinite(Number(q.dividendYield)) ? +Number(q.dividendYield).toFixed(2) : null,
+        priceToBook: Number.isFinite(Number(q.priceToBook)) ? +Number(q.priceToBook).toFixed(2) : null,
+        averageVolume: Number.isFinite(Number(q.averageDailyVolume3Month)) ? Math.round(Number(q.averageDailyVolume3Month)) : null,
+        marketCap: formatMarketCapCrores(q.marketCap)
+    };
+
+    const news = (searchRes?.news || []).slice(0, 5).map((item) => ({
+        uuid: item.uuid || item.link,
+        title: item.title,
+        publisher: item.publisher || "Market News",
+        link: item.link,
+        publishedAt: item.providerPublishTime ? new Date(item.providerPublishTime).toISOString() : null
+    }));
+
+    const payload = { fundamentals, news };
+    stockInsightsCache.set(ySym, { data: payload, fetchedAt: now });
+    return payload;
+};
+
 module.exports = {
     startPriceEngine,
     stopPriceEngine,
     syncYahooMarketPrices,
     fetchLiveQuotesForStocks,
+    getYahooStockInsights,
     searchYahooStocks,
     importYahooStock,
     getYahooChartHistory,
