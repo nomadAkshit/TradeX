@@ -129,8 +129,58 @@ const withdrawFunds = async (userId, amount) => {
     }
 };
 
+const resetPaperAccount = async (userId) => {
+    const client = await pool.connect();
+    try {
+        await client.query("BEGIN");
+
+        const accRes = await client.query(
+            `SELECT id FROM accounts WHERE user_id = $1 FOR UPDATE`,
+            [userId]
+        );
+        if (accRes.rows.length === 0) {
+            const error = new Error("Trading account not found");
+            error.statusCode = 404;
+            throw error;
+        }
+
+        const accountId = accRes.rows[0].id;
+
+        await client.query(
+            `UPDATE orders SET status = 'CANCELLED', updated_at = CURRENT_TIMESTAMP
+             WHERE account_id = $1 AND status = 'PENDING'`,
+            [accountId]
+        );
+
+        await client.query(`DELETE FROM holdings WHERE account_id = $1`, [accountId]);
+
+        const updated = await client.query(
+            `UPDATE accounts
+             SET balance = 1000000.00
+             WHERE id = $1
+             RETURNING id AS account_id, balance, currency`,
+            [accountId]
+        );
+
+        await client.query(
+            `INSERT INTO transactions (account_id, transaction_type, amount, description)
+             VALUES ($1, 'DEPOSIT', 1000000.00, 'Paper trading account reset to ₹10,00,000.00')`,
+            [accountId]
+        );
+
+        await client.query("COMMIT");
+        return updated.rows[0];
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
+};
+
 module.exports = {
     getAccountByUserId,
     depositFunds,
-    withdrawFunds
+    withdrawFunds,
+    resetPaperAccount
 };

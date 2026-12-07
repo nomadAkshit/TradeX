@@ -8,7 +8,8 @@ const Sidebar = () => {
         { name: "Watchlist", path: "/watchlist", icon: "☆" },
         { name: "Orders", path: "/orders", icon: "⇄" },
         { name: "Wallet", path: "/wallet", icon: "◎" },
-        { name: "Transactions", path: "/transactions", icon: "⇋" }
+        { name: "Transactions", path: "/transactions", icon: "⇋" },
+        { name: "Settings", path: "/settings", icon: "⚙" }
     ];
 
     return (

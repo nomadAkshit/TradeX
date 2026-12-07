@@ -382,6 +382,58 @@ const resetPassword = async (token, newPassword) => {
     }
 };
 
+const updateUserProfile = async (userId, name) => {
+    const cleanName = String(name || "").trim();
+    if (cleanName.length < 2 || cleanName.length > 80) {
+        const error = new Error("Name must be between 2 and 80 characters");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const res = await pool.query(
+        `UPDATE users
+         SET name = $1
+         WHERE id = $2
+         RETURNING id, name, email, created_at`,
+        [cleanName, userId]
+    );
+    if (res.rows.length === 0) {
+        const error = new Error("User not found");
+        error.statusCode = 404;
+        throw error;
+    }
+    return res.rows[0];
+};
+
+const changeUserPassword = async (userId, currentPassword, newPassword) => {
+    if (typeof newPassword !== "string" || newPassword.length < 8) {
+        const error = new Error("New password must be at least 8 characters long");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const res = await pool.query(
+        `SELECT id, password_hash FROM users WHERE id = $1`,
+        [userId]
+    );
+    if (res.rows.length === 0) {
+        const error = new Error("User not found");
+        error.statusCode = 404;
+        throw error;
+    }
+
+    const valid = await bcrypt.compare(String(currentPassword || ""), res.rows[0].password_hash);
+    if (!valid) {
+        const error = new Error("Current password is incorrect");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const newHash = await bcrypt.hash(newPassword, 12);
+    await pool.query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [newHash, userId]);
+    return { updated: true };
+};
+
 module.exports = {
     registerUser,
     resendVerificationLink,
@@ -389,5 +441,7 @@ module.exports = {
     loginUser,
     getUserProfile,
     requestPasswordReset,
-    resetPassword
+    resetPassword,
+    updateUserProfile,
+    changeUserPassword
 };

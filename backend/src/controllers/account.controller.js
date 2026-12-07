@@ -57,8 +57,22 @@ const withdraw = async (req, res, next) => {
     }
 };
 
+const resetAccount = async (req, res, next) => {
+    try {
+        const updated = await accountService.resetPaperAccount(req.user.userId);
+        return res.status(200).json({
+            success: true,
+            message: "Paper trading account reset to ₹10,00,000",
+            data: updated
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = {
     getMyAccount,
     deposit,
-    withdraw
+    withdraw,
+    resetAccount
 };

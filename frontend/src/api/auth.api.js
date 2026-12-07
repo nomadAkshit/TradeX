@@ -41,3 +41,13 @@ export const resetPassword = async ({ token, password }) => {
     const response = await api.post("/auth/reset-password", { token, password });
     return response.data;
 };
+
+export const updateProfile = async (name) => {
+    const response = await api.put("/auth/profile", { name });
+    return response.data;
+};
+
+export const changePassword = async ({ currentPassword, newPassword }) => {
+    const response = await api.post("/auth/change-password", { currentPassword, newPassword });
+    return response.data;
+};

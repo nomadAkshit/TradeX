@@ -18,6 +18,7 @@ import Wallet from "./pages/Wallet";
 import Register from "./pages/Register";
 import VerifyEmail from "./pages/VerifyEmail";
 import ResetPassword from "./pages/ResetPassword";
+import Settings from "./pages/Settings";
 
 function App() {
     return (
@@ -37,6 +38,7 @@ function App() {
                     <Route path="/orders" element={<Orders />} />
                     <Route path="/wallet" element={<Wallet />} />
                     <Route path="/transactions" element={<Transactions />} />
+                    <Route path="/settings" element={<Settings />} />
                 </Route>
 
                 <Route

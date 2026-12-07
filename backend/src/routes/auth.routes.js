@@ -25,8 +25,10 @@ router.post("/register", authRateLimiter, authController.register);
 // Login validation is handled in auth.controller.js
 router.post("/login", authRateLimiter, authController.login);
 
-// Protected user profile
+// Protected user profile & security
 router.get("/profile", authenticateToken, authController.getProfile);
+router.put("/profile", authenticateToken, authController.updateProfile);
+router.post("/change-password", authenticateToken, authController.changePassword);
 
 // Logout and clear authentication cookie
 router.post("/logout", authController.logout);
