@@ -324,33 +324,6 @@ const Portfolio = () => {
                                     icon="⚖️"
                                 />
                             </div>
-
-                            {analytics.equityCurve?.length >= 2 && (() => {
-                                const pts = analytics.equityCurve;
-                                const vals = pts.map((p) => p.equity);
-                                const minV = Math.min(...vals) * 0.998;
-                                const maxV = Math.max(...vals) * 1.002;
-                                const rng = maxV - minV || 1;
-                                const w = 720;
-                                const h = 150;
-                                const pad = 16;
-                                const path = pts
-                                    .map((p, i) => {
-                                        const x = pad + (i / (pts.length - 1 || 1)) * (w - pad * 2);
-                                        const y = h - pad - ((p.equity - minV) / rng) * (h - pad * 2);
-                                        return `${i === 0 ? "M" : "L"} ${x} ${y}`;
-                                    })
-                                    .join(" ");
-                                const eqUp = pts[pts.length - 1].equity >= pts[0].equity;
-                                return (
-                                    <div>
-                                        <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: 6 }}>EQUITY CURVE (₹)</div>
-                                        <svg viewBox={`0 0 ${w} ${h}`} style={{ width: "100%", height: 140 }}>
-                                            <path d={path} fill="none" stroke={eqUp ? "#22c55e" : "#ef4444"} strokeWidth="2.5" strokeLinecap="round" />
-                                        </svg>
-                                    </div>
-                                );
-                            })()}
                         </div>
                     )}
 

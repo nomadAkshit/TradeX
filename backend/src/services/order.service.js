@@ -160,13 +160,12 @@ const buyStock = async (userId, stockId, quantity, options = {}) => {
 
         const account = accountResult.rows[0];
 
-        // 2. Get the stock's current live market price
+        // 2. Get the stock's current live market price (no lock on market_prices to avoid sync contention)
         const priceResult = await client.query(
             `SELECT s.id, s.symbol, mp.last_price
              FROM stocks s
              INNER JOIN market_prices mp ON s.id = mp.stock_id
-             WHERE s.id = $1
-             FOR SHARE OF mp`,
+             WHERE s.id = $1`,
             [stockId]
         );
 
@@ -331,6 +330,16 @@ const buyStock = async (userId, stockId, quantity, options = {}) => {
 
         await client.query("COMMIT");
 
+        // Fire-and-forget order execution notification (0ms latency impact)
+        pool.query(
+            `INSERT INTO notifications (user_id, title, message) VALUES ($1, $2, $3)`,
+            [
+                userId,
+                `BUY Executed: ${quantity} ${stock.symbol}`,
+                `Purchased ${quantity} shares of ${stock.symbol} @ ₹${livePrice.toFixed(2)} (${productType}).`
+            ]
+        ).catch(() => {});
+
         return {
             order,
             trade: tradeResult.rows[0],
@@ -407,8 +416,7 @@ const sellStock = async (userId, stockId, quantity, options = {}) => {
             `SELECT s.symbol, mp.last_price
              FROM stocks s
              INNER JOIN market_prices mp ON s.id = mp.stock_id
-             WHERE s.id = $1
-             FOR SHARE OF mp`,
+             WHERE s.id = $1`,
             [stockId]
         );
 
@@ -510,6 +518,16 @@ const sellStock = async (userId, stockId, quantity, options = {}) => {
         );
 
         await client.query("COMMIT");
+
+        // Fire-and-forget sell execution notification (0ms latency impact)
+        pool.query(
+            `INSERT INTO notifications (user_id, title, message) VALUES ($1, $2, $3)`,
+            [
+                userId,
+                `SELL Executed: ${quantity} ${stock.symbol}`,
+                `Sold ${quantity} shares of ${stock.symbol} @ ₹${livePrice.toFixed(2)}. Realized P&L: ${realizedPnl >= 0 ? "+" : ""}₹${realizedPnl.toFixed(2)}.`
+            ]
+        ).catch(() => {});
 
         return {
             order,

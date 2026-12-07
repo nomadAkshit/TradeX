@@ -42,8 +42,9 @@ export const resetPassword = async ({ token, password }) => {
     return response.data;
 };
 
-export const updateProfile = async (name) => {
-    const response = await api.put("/auth/profile", { name });
+export const updateProfile = async (payload) => {
+    const body = typeof payload === "string" ? { name: payload } : payload;
+    const response = await api.put("/auth/profile", body);
     return response.data;
 };
 

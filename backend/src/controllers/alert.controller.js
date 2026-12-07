@@ -34,9 +34,16 @@ const cancelAlert = async (req, res, next) => {
 
 const getNotifications = async (req, res, next) => {
     try {
-        const items = await alertService.getUserNotifications(req.user.userId);
+        const feed = await alertService.getUserNotifications(req.user.userId);
+        const items = feed.notifications || [];
         const unreadCount = items.filter((n) => !n.is_read).length;
-        return res.status(200).json({ success: true, unreadCount, data: items });
+        return res.status(200).json({
+            success: true,
+            unreadCount,
+            data: items,
+            news: feed.news || [],
+            movers: feed.movers || []
+        });
     } catch (err) {
         next(err);
     }

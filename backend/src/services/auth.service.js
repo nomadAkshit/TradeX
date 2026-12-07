@@ -265,7 +265,11 @@ const loginUser = async ({ email, password }) => {
 
 const getUserProfile = async (userId) => {
     const result = await pool.query(
-        `SELECT id, name, email, created_at
+        `SELECT id, name, email, phone, bio, trading_style, risk_tolerance,
+                default_product, default_order_mode, email_alerts,
+                CAST(COALESCE(profit_alert_pct, 5) AS FLOAT) AS profit_alert_pct,
+                CAST(COALESCE(loss_alert_pct, 5) AS FLOAT) AS loss_alert_pct,
+                created_at
          FROM users
          WHERE id = $1`,
         [userId]
@@ -382,20 +386,66 @@ const resetPassword = async (token, newPassword) => {
     }
 };
 
-const updateUserProfile = async (userId, name) => {
-    const cleanName = String(name || "").trim();
-    if (cleanName.length < 2 || cleanName.length > 80) {
+const updateUserProfile = async (userId, payload) => {
+    const data = typeof payload === "string" ? { name: payload } : (payload || {});
+    const cleanName = data.name !== undefined ? String(data.name).trim() : undefined;
+    if (cleanName !== undefined && (cleanName.length < 2 || cleanName.length > 80)) {
         const error = new Error("Name must be between 2 and 80 characters");
         error.statusCode = 400;
         throw error;
     }
 
+    const phone = data.phone !== undefined ? String(data.phone || "").trim().slice(0, 25) : undefined;
+    const bio = data.bio !== undefined ? String(data.bio || "").trim().slice(0, 500) : undefined;
+    const tradingStyle = data.trading_style !== undefined ? String(data.trading_style).trim().slice(0, 40) : undefined;
+    const riskTolerance = ["CONSERVATIVE", "MODERATE", "AGGRESSIVE"].includes(String(data.risk_tolerance || "").toUpperCase())
+        ? String(data.risk_tolerance).toUpperCase()
+        : undefined;
+    const defaultProduct = ["DELIVERY", "INTRADAY"].includes(String(data.default_product || "").toUpperCase())
+        ? String(data.default_product).toUpperCase()
+        : undefined;
+    const defaultOrderMode = ["MARKET", "LIMIT"].includes(String(data.default_order_mode || "").toUpperCase())
+        ? String(data.default_order_mode).toUpperCase()
+        : undefined;
+    const emailAlerts = typeof data.email_alerts === "boolean" ? data.email_alerts : undefined;
+    const profitAlertPct = data.profit_alert_pct !== undefined && Number(data.profit_alert_pct) > 0
+        ? Math.min(500, Number(data.profit_alert_pct))
+        : undefined;
+    const lossAlertPct = data.loss_alert_pct !== undefined && Number(data.loss_alert_pct) > 0
+        ? Math.min(100, Number(data.loss_alert_pct))
+        : undefined;
+
     const res = await pool.query(
         `UPDATE users
-         SET name = $1
-         WHERE id = $2
-         RETURNING id, name, email, created_at`,
-        [cleanName, userId]
+         SET name = COALESCE($1, name),
+             phone = COALESCE($2, phone),
+             bio = COALESCE($3, bio),
+             trading_style = COALESCE($4, trading_style),
+             risk_tolerance = COALESCE($5, risk_tolerance),
+             default_product = COALESCE($6, default_product),
+             default_order_mode = COALESCE($7, default_order_mode),
+             email_alerts = COALESCE($8, email_alerts),
+             profit_alert_pct = COALESCE($9, profit_alert_pct),
+             loss_alert_pct = COALESCE($10, loss_alert_pct)
+         WHERE id = $11
+         RETURNING id, name, email, phone, bio, trading_style, risk_tolerance,
+                   default_product, default_order_mode, email_alerts,
+                   CAST(COALESCE(profit_alert_pct, 5) AS FLOAT) AS profit_alert_pct,
+                   CAST(COALESCE(loss_alert_pct, 5) AS FLOAT) AS loss_alert_pct,
+                   created_at`,
+        [
+            cleanName ?? null,
+            phone ?? null,
+            bio ?? null,
+            tradingStyle ?? null,
+            riskTolerance ?? null,
+            defaultProduct ?? null,
+            defaultOrderMode ?? null,
+            emailAlerts ?? null,
+            profitAlertPct ?? null,
+            lossAlertPct ?? null,
+            userId
+        ]
     );
     if (res.rows.length === 0) {
         const error = new Error("User not found");

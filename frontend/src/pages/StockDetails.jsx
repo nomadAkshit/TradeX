@@ -40,6 +40,8 @@ const StockDetails = () => {
 
     const [submitting, setSubmitting] = useState(false);
     const [orderMessage, setOrderMessage] = useState(null);
+    const [pendingConfirm, setPendingConfirm] = useState(null);
+    const [slidePlacing, setSlidePlacing] = useState(false);
 
     // Price Alert state
     const [alertPrice, setAlertPrice] = useState("");
@@ -190,7 +192,7 @@ const StockDetails = () => {
     const changePercent = Number(stock.change_percent || 0);
     const isPositive = change >= 0;
 
-    const handleOrder = async (type) => {
+    const handleOrder = (type) => {
         const qty = Number(quantity);
         if (!Number.isInteger(qty) || qty <= 0) {
             setOrderMessage({ type: "error", text: "Please enter a valid positive quantity." });
@@ -207,6 +209,68 @@ const StockDetails = () => {
             return;
         }
 
+        if (type === "BUY" && orderMode === "BRACKET" && ((!stopLossPrice || Number(stopLossPrice) <= 0) || (!targetPrice || Number(targetPrice) <= 0))) {
+            setOrderMessage({ type: "error", text: "Both Stop-Loss and Target price are required for Bracket (OCO) orders." });
+            return;
+        }
+
+        const execPrice =
+            orderMode === "LIMIT" && Number(limitPrice) > 0
+                ? Number(limitPrice)
+                : type === "SELL" && orderMode === "SL" && Number(stopLossPrice) > 0
+                    ? Number(stopLossPrice)
+                    : currentPrice;
+
+        const gross = +(execPrice * qty).toFixed(2);
+        const leverageMultiplier = productType === "INTRADAY" ? 5 : 1;
+        const marginNeeded = +(gross / leverageMultiplier).toFixed(2);
+        const brokerage = productType === "INTRADAY" ? +Math.min(20, gross * 0.0003).toFixed(2) : 0;
+        const stt = productType === "DELIVERY"
+            ? +(gross * 0.001).toFixed(2)
+            : type === "SELL"
+                ? +(gross * 0.00025).toFixed(2)
+                : 0;
+        const exchangeAndGst = +((gross * 0.0000325) + (brokerage * 0.18)).toFixed(2);
+        const totalCharges = +(brokerage + stt + exchangeAndGst).toFixed(2);
+
+        if (type === "BUY" && walletBalance < marginNeeded) {
+            setOrderMessage({
+                type: "error",
+                text: `Insufficient balance. Required ${productType === "INTRADAY" ? "Intraday 5x margin" : "capital"}: ₹${marginNeeded.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`
+            });
+            return;
+        }
+
+        if (type === "SELL" && ownedQty < qty) {
+            setOrderMessage({
+                type: "error",
+                text: `Insufficient shares to sell. Owned: ${ownedQty}, Requested: ${qty}`
+            });
+            return;
+        }
+
+        setOrderMessage(null);
+        setSlidePlacing(false);
+        setPendingConfirm({
+            type,
+            qty,
+            execPrice,
+            gross,
+            leverageMultiplier,
+            marginNeeded,
+            brokerage,
+            stt,
+            exchangeAndGst,
+            totalCharges,
+            netEstimate: type === "BUY" ? +(marginNeeded + totalCharges).toFixed(2) : +(gross - totalCharges).toFixed(2)
+        });
+    };
+
+    const executeConfirmedOrder = async () => {
+        if (!pendingConfirm) return;
+        const { type, qty } = pendingConfirm;
+
+        setSlidePlacing(true);
         setSubmitting(true);
         setOrderMessage(null);
 
@@ -223,6 +287,18 @@ const StockDetails = () => {
 
             const res = type === "BUY" ? await buyStock(payload) : await sellStock(payload);
 
+            if (res?.data?.remainingBalance !== undefined) {
+                setWalletBalance(Number(res.data.remainingBalance));
+            }
+            if (!res?.data?.queued) {
+                if (type === "BUY") {
+                    setOwnedQty((prev) => prev + qty);
+                } else if (res?.data?.remainingQuantity !== undefined) {
+                    setOwnedQty(Number(res.data.remainingQuantity));
+                }
+            }
+
+            setPendingConfirm(null);
             setOrderMessage({
                 type: "success",
                 text: res?.data?.queued
@@ -230,13 +306,15 @@ const StockDetails = () => {
                     : `${type} (${productType}) executed for ${qty} shares of ${stock.symbol}!`
             });
 
-            await refreshUserContext(stock.symbol);
+            refreshUserContext(stock.symbol).catch(() => {});
         } catch (err) {
+            setPendingConfirm(null);
             setOrderMessage({
                 type: "error",
                 text: err.response?.data?.message || err.message || `Failed to place ${type} order.`
             });
         } finally {
+            setSlidePlacing(false);
             setSubmitting(false);
         }
     };
@@ -388,7 +466,7 @@ const StockDetails = () => {
                                                     color: "inherit"
                                                 }}
                                             >
-                                                <div style={{ fontSize: 13.5, fontWeight: 500, color: "#e2e8f0", marginBottom: 4 }}>
+                                                <div style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text-primary)", marginBottom: 4 }}>
                                                     {item.title}
                                                 </div>
                                                 <div style={{ fontSize: 12, color: "#94a3b8" }}>
@@ -600,9 +678,9 @@ const StockDetails = () => {
                                         style={{
                                             padding: "8px 10px",
                                             borderRadius: 6,
-                                            background: "#0f172a",
-                                            color: "#e2e8f0",
-                                            border: "1px solid #334155"
+                                            background: "var(--bg-input)",
+                                            color: "var(--text-primary)",
+                                            border: "1px solid var(--border-medium)"
                                         }}
                                     >
                                         <option value="ABOVE">Crosses Above</option>
@@ -647,6 +725,92 @@ const StockDetails = () => {
                     </div>
                 </section>
             </main>
+
+            {/* Sliding Order Confirmation Popup */}
+            {pendingConfirm && (
+                <div className="order-modal-backdrop" onClick={() => !slidePlacing && setPendingConfirm(null)}>
+                    <div className="order-modal-sheet" onClick={(e) => e.stopPropagation()}>
+                        <div className="order-modal-header">
+                            <div>
+                                <span className={`transaction-type ${pendingConfirm.type.toLowerCase()}`}>
+                                    {pendingConfirm.type} • {productType}
+                                </span>
+                                <h3 style={{ margin: "8px 0 2px", fontSize: 20 }}>
+                                    {stock.symbol} <span style={{ color: "#9ca3af", fontWeight: 400, fontSize: 14 }}>({stock.exchange})</span>
+                                </h3>
+                                <p style={{ fontSize: 12.5, color: "#9ca3af" }}>
+                                    {orderMode} Order • {pendingConfirm.qty} Shares @ ₹{pendingConfirm.execPrice.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => !slidePlacing && setPendingConfirm(null)}
+                                style={{ background: "none", border: "none", color: "#9ca3af", fontSize: 20, cursor: "pointer" }}
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <div className="order-modal-breakdown">
+                            <div className="order-modal-row">
+                                <span>Gross Trade Value</span>
+                                <strong className="mono-num">₹{pendingConfirm.gross.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
+                            </div>
+                            <div className="order-modal-row">
+                                <span>
+                                    {productType === "INTRADAY" ? "Intraday Leverage (5x MIS • 20% Margin)" : "Delivery Capital (1x CNC)"}
+                                </span>
+                                <strong className="mono-num" style={{ color: "#d4af37" }}>
+                                    ₹{pendingConfirm.marginNeeded.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                                </strong>
+                            </div>
+                            <div className="order-modal-row">
+                                <span>Est. Brokerage + STT + Exchange/GST</span>
+                                <strong className="mono-num">₹{pendingConfirm.totalCharges.toFixed(2)}</strong>
+                            </div>
+                            {(stopLossPrice || targetPrice) && (
+                                <div className="order-modal-row">
+                                    <span>Risk Guardrails (SL / Target)</span>
+                                    <strong className="mono-num">
+                                        {stopLossPrice ? `SL ₹${Number(stopLossPrice).toFixed(2)}` : "—"} / {targetPrice ? `TGT ₹${Number(targetPrice).toFixed(2)}` : "—"}
+                                    </strong>
+                                </div>
+                            )}
+                            <div className="order-modal-row order-modal-total">
+                                <span>{pendingConfirm.type === "BUY" ? "Net Margin + Est. Fees" : "Est. Net Proceeds"}</span>
+                                <strong className="mono-num">
+                                    ₹{pendingConfirm.netEstimate.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <div className="order-modal-actions">
+                            <button
+                                type="button"
+                                className={`order-slide-confirm ${pendingConfirm.type === "BUY" ? "is-buy" : "is-sell"} ${slidePlacing ? "is-sliding" : ""}`}
+                                onClick={executeConfirmedOrder}
+                                disabled={slidePlacing}
+                            >
+                                <span className="order-slide-fill" />
+                                <span className="order-slide-label">
+                                    {slidePlacing
+                                        ? "Placing Your Order..."
+                                        : `Slide & Confirm ${pendingConfirm.type} (${pendingConfirm.qty} ${stock.symbol}) →`}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                className="order-modal-cancel"
+                                onClick={() => setPendingConfirm(null)}
+                                disabled={slidePlacing}
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

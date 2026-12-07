@@ -11,6 +11,9 @@ const Navbar = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [notifications, setNotifications] = useState([]);
+    const [marketNews, setMarketNews] = useState([]);
+    const [marketMovers, setMarketMovers] = useState([]);
+    const [notifTab, setNotifTab] = useState("ALERTS"); // ALERTS | MOVERS | NEWS
     const [unreadCount, setUnreadCount] = useState(0);
     const [showNotifs, setShowNotifs] = useState(false);
 
@@ -21,8 +24,10 @@ const Navbar = () => {
         const fetchNotifs = async () => {
             try {
                 const res = await getNotifications();
-                if (mounted && res?.data) {
-                    setNotifications(res.data);
+                if (mounted && res) {
+                    setNotifications(Array.isArray(res.data) ? res.data : []);
+                    setMarketNews(Array.isArray(res.news) ? res.news : []);
+                    setMarketMovers(Array.isArray(res.movers) ? res.movers : []);
                     setUnreadCount(Number(res.unreadCount || 0));
                 }
             } catch (_) {}
@@ -108,42 +113,160 @@ const Navbar = () => {
 
                     {showNotifs && (
                         <div
+                            className="luxury-notif-dropdown"
                             style={{
                                 position: "absolute",
-                                top: "110%",
+                                top: "115%",
                                 right: 0,
-                                width: 320,
-                                maxHeight: 340,
+                                width: 370,
+                                maxHeight: 420,
                                 overflowY: "auto",
-                                background: "#0f172a",
-                                border: "1px solid #334155",
-                                borderRadius: 10,
-                                padding: 12,
-                                zIndex: 100,
-                                boxShadow: "0 12px 30px rgba(0,0,0,0.45)"
+                                background: "var(--bg-surface-elevated)",
+                                color: "var(--text-primary)",
+                                border: "1px solid var(--border-medium)",
+                                borderRadius: 14,
+                                padding: 14,
+                                zIndex: 120,
+                                boxShadow: "0 20px 50px rgba(0, 0, 0, 0.55)"
                             }}
                         >
-                            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, color: "#f8fafc" }}>
-                                Notifications
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                                <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--text-primary)", letterSpacing: "0.01em" }}>
+                                    Market &amp; Alert Feed
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowNotifs(false);
+                                        navigate("/settings");
+                                    }}
+                                    style={{ background: "none", border: "none", color: "#60a5fa", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                                >
+                                    Alert Rules ⚙
+                                </button>
                             </div>
-                            {notifications.length === 0 ? (
-                                <p style={{ fontSize: 12.5, color: "#64748b", margin: "8px 0" }}>
-                                    No price alerts triggered yet.
-                                </p>
-                            ) : (
-                                notifications.map((n) => (
-                                    <div
-                                        key={n.id}
+
+                            <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+                                {[
+                                    { id: "ALERTS", label: `Alerts (${notifications.length})` },
+                                    { id: "MOVERS", label: "Price Moves" },
+                                    { id: "NEWS", label: "News" }
+                                ].map((t) => (
+                                    <button
+                                        key={t.id}
+                                        type="button"
+                                        onClick={() => setNotifTab(t.id)}
                                         style={{
-                                            padding: "8px 0",
-                                            borderBottom: "1px solid rgba(148,163,184,0.12)",
-                                            fontSize: 12.5
+                                            flex: 1,
+                                            padding: "6px 8px",
+                                            fontSize: 11.5,
+                                            fontWeight: 600,
+                                            borderRadius: 8,
+                                            cursor: "pointer",
+                                            border: notifTab === t.id ? "1px solid var(--accent)" : "1px solid var(--border-subtle)",
+                                            background: notifTab === t.id ? "var(--accent)" : "var(--bg-surface)",
+                                            color: notifTab === t.id ? "#ffffff" : "var(--text-secondary)"
                                         }}
                                     >
-                                        <div style={{ fontWeight: 600, color: "#e2e8f0" }}>{n.title}</div>
-                                        <div style={{ color: "#94a3b8", marginTop: 2 }}>{n.message}</div>
-                                    </div>
-                                ))
+                                        {t.label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {notifTab === "ALERTS" && (
+                                notifications.length === 0 ? (
+                                    <p style={{ fontSize: 12.5, color: "var(--text-secondary)", margin: "10px 0" }}>
+                                        No alerts yet. Place a trade or set a target price alert on any stock or in Settings.
+                                    </p>
+                                ) : (
+                                    notifications.map((n) => (
+                                        <div
+                                            key={n.id}
+                                            style={{
+                                                padding: "9px 0",
+                                                borderBottom: "1px solid var(--border-subtle)",
+                                                fontSize: 12.5
+                                            }}
+                                        >
+                                            <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>{n.title}</div>
+                                            <div style={{ color: "var(--text-secondary)", marginTop: 3, lineHeight: 1.4 }}>{n.message}</div>
+                                            {n.created_at && (
+                                                <div style={{ color: "var(--text-muted)", fontSize: 11, marginTop: 3 }}>
+                                                    {new Date(n.created_at).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))
+                                )
+                            )}
+
+                            {notifTab === "MOVERS" && (
+                                marketMovers.length === 0 ? (
+                                    <p style={{ fontSize: 12.5, color: "var(--text-secondary)", margin: "10px 0" }}>No market mover data yet.</p>
+                                ) : (
+                                    marketMovers.map((m) => {
+                                        const up = Number(m.change_percent) >= 0;
+                                        return (
+                                            <div
+                                                key={m.stock_id}
+                                                onClick={() => {
+                                                    setShowNotifs(false);
+                                                    navigate(`/stocks/${m.stock_id}`);
+                                                }}
+                                                style={{
+                                                    display: "flex",
+                                                    justifyContent: "space-between",
+                                                    alignItems: "center",
+                                                    padding: "8px 4px",
+                                                    borderBottom: "1px solid var(--border-subtle)",
+                                                    cursor: "pointer",
+                                                    fontSize: 12.5
+                                                }}
+                                            >
+                                                <div>
+                                                    <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>{m.symbol}</div>
+                                                    <div style={{ fontSize: 11, color: "var(--text-secondary)" }}>{m.company_name}</div>
+                                                </div>
+                                                <div style={{ textAlign: "right" }}>
+                                                    <div className="mono-num" style={{ fontWeight: 600, color: "var(--text-primary)" }}>₹{Number(m.last_price).toFixed(2)}</div>
+                                                    <div style={{ fontSize: 11.5, fontWeight: 600, color: up ? "#22c55e" : "#ef4444" }}>
+                                                        {up ? "▲ +" : "▼ "}{Number(m.change_percent).toFixed(2)}%
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )
+                            )}
+
+                            {notifTab === "NEWS" && (
+                                marketNews.length === 0 ? (
+                                    <p style={{ fontSize: 12.5, color: "var(--text-secondary)", margin: "10px 0" }}>No live market news available right now.</p>
+                                ) : (
+                                    marketNews.map((item) => (
+                                        <a
+                                            key={item.uuid}
+                                            href={item.link}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            style={{
+                                                display: "block",
+                                                padding: "8px 0",
+                                                borderBottom: "1px solid var(--border-subtle)",
+                                                textDecoration: "none",
+                                                color: "inherit"
+                                            }}
+                                        >
+                                            <div style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text-primary)", lineHeight: 1.4 }}>
+                                                {item.title}
+                                            </div>
+                                            <div style={{ fontSize: 11, color: "#60a5fa", marginTop: 3 }}>
+                                                {item.publisher}
+                                                {item.publishedAt ? ` • ${new Date(item.publishedAt).toLocaleDateString("en-IN")}` : ""}
+                                            </div>
+                                        </a>
+                                    ))
+                                )
                             )}
                         </div>
                     )}
@@ -157,13 +280,19 @@ const Navbar = () => {
                         Wallet
                     </button>
 
-                    <div className="user-avatar">
-                        {user?.name?.charAt(0).toUpperCase() || "T"}
-                    </div>
+                    <div
+                        onClick={() => navigate("/settings")}
+                        title="Edit Profile & Settings"
+                        style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}
+                    >
+                        <div className="user-avatar">
+                            {user?.name?.charAt(0).toUpperCase() || "T"}
+                        </div>
 
-                    <span className="user-name">
-                        {user?.name || "Trader"}
-                    </span>
+                        <span className="user-name">
+                            {user?.name || "Trader"}
+                        </span>
+                    </div>
 
                     <button
                         className="logout-button"

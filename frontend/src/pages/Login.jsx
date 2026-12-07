@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 
 import { loginUser, requestPasswordReset } from "../api/auth.api";
 import { useAuth } from "../context/AuthContext";
+import AuthSvgShowcase from "../components/AuthSvgShowcase";
 
 const Login = () => {
     const navigate = useNavigate();
@@ -110,120 +111,126 @@ const Login = () => {
 
     if (forgotMode) {
         return (
-            <div className="auth-container">
-                <form className="auth-form" onSubmit={handleForgotSubmit} noValidate>
-                    <h1>Reset Password</h1>
-                    <p>Enter your registered email to receive a reset link</p>
+            <div className="auth-split-container">
+                <AuthSvgShowcase mode="login" />
+                <div className="auth-form-pane">
+                    <form className="auth-form" onSubmit={handleForgotSubmit} noValidate>
+                        <h1>Reset Password</h1>
+                        <p>Enter your registered email to receive a reset link</p>
+
+                        <div className="form-field">
+                            <input
+                                type="email"
+                                name="forgotEmail"
+                                placeholder="Email address"
+                                value={forgotEmail}
+                                onChange={(e) => setForgotEmail(e.target.value)}
+                                autoComplete="email"
+                            />
+                        </div>
+
+                        {serverError && <p className="error">{serverError}</p>}
+                        {forgotMessage && (
+                            <p style={{ color: "#22c55e", fontSize: "14px", marginBottom: "12px" }}>{forgotMessage}</p>
+                        )}
+
+                        <button type="submit" disabled={forgotLoading}>
+                            {forgotLoading ? "Sending link..." : "Send Reset Link"}
+                        </button>
+
+                        <p style={{ textAlign: "center", marginTop: "12px", color: "#94a3b8" }}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setForgotMode(false);
+                                    setServerError("");
+                                    setForgotMessage("");
+                                }}
+                                style={{
+                                    background: "none",
+                                    border: "none",
+                                    color: "#3b82f6",
+                                    cursor: "pointer",
+                                    fontSize: "inherit",
+                                    padding: 0
+                                }}
+                            >
+                                Back to Login
+                            </button>
+                        </p>
+                    </form>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="auth-split-container">
+            <AuthSvgShowcase mode="login" />
+            <div className="auth-form-pane">
+                <form className="auth-form" onSubmit={handleSubmit} noValidate>
+                    <h1>Welcome to TradeX</h1>
+                    <p>Sign in to your private trading terminal</p>
 
                     <div className="form-field">
                         <input
                             type="email"
-                            name="forgotEmail"
+                            name="email"
                             placeholder="Email address"
-                            value={forgotEmail}
-                            onChange={(e) => setForgotEmail(e.target.value)}
-                            autoComplete="email"
+                            value={form.email}
+                            onChange={handleChange}
+                            autoComplete="username"
+                            className={errors.email ? "input-error" : ""}
                         />
+                        {errors.email && <span className="field-error">{errors.email}</span>}
                     </div>
 
-                    {serverError && <p className="error">{serverError}</p>}
-                    {forgotMessage && (
-                        <p style={{ color: "#22c55e", fontSize: "14px", marginBottom: "12px" }}>{forgotMessage}</p>
-                    )}
+                    <div className="form-field">
+                        <input
+                            type="password"
+                            name="password"
+                            placeholder="Password"
+                            value={form.password}
+                            onChange={handleChange}
+                            autoComplete="current-password"
+                            className={errors.password ? "input-error" : ""}
+                        />
+                        {errors.password && <span className="field-error">{errors.password}</span>}
+                    </div>
 
-                    <button type="submit" disabled={forgotLoading}>
-                        {forgotLoading ? "Sending link..." : "Send Reset Link"}
-                    </button>
-
-                    <p style={{ textAlign: "center", marginTop: "12px", color: "#94a3b8" }}>
+                    <div style={{ textAlign: "right", marginBottom: "10px" }}>
                         <button
                             type="button"
                             onClick={() => {
-                                setForgotMode(false);
+                                setForgotMode(true);
+                                setForgotEmail(form.email);
                                 setServerError("");
-                                setForgotMessage("");
                             }}
                             style={{
                                 background: "none",
                                 border: "none",
                                 color: "#3b82f6",
                                 cursor: "pointer",
-                                fontSize: "inherit",
+                                fontSize: "13px",
                                 padding: 0
                             }}
                         >
-                            Back to Login
+                            Forgot password?
                         </button>
+                    </div>
+
+                    {serverError && <p className="error">{serverError}</p>}
+
+                    <button type="submit" disabled={loading}>
+                        {loading ? "Authenticating..." : "Sign In"}
+                    </button>
+
+                    <p style={{ textAlign: "center", marginTop: "12px", color: "#94a3b8" }}>
+                        Don't have an account?{" "}
+                        <Link to="/register" style={{ color: "#3b82f6" }}>Create Account</Link>
                     </p>
                 </form>
             </div>
-        );
-    }
-
-    return (
-        <div className="auth-container">
-            <form className="auth-form" onSubmit={handleSubmit} noValidate>
-                <h1>Welcome to TradeX</h1>
-                <p>Login to your trading account</p>
-
-                <div className="form-field">
-                    <input
-                        type="email"
-                        name="email"
-                        placeholder="Email address"
-                        value={form.email}
-                        onChange={handleChange}
-                        autoComplete="username"
-                        className={errors.email ? "input-error" : ""}
-                    />
-                    {errors.email && <span className="field-error">{errors.email}</span>}
-                </div>
-
-                <div className="form-field">
-                    <input
-                        type="password"
-                        name="password"
-                        placeholder="Password"
-                        value={form.password}
-                        onChange={handleChange}
-                        autoComplete="current-password"
-                        className={errors.password ? "input-error" : ""}
-                    />
-                    {errors.password && <span className="field-error">{errors.password}</span>}
-                </div>
-
-                <div style={{ textAlign: "right", marginBottom: "10px" }}>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setForgotMode(true);
-                            setForgotEmail(form.email);
-                            setServerError("");
-                        }}
-                        style={{
-                            background: "none",
-                            border: "none",
-                            color: "#3b82f6",
-                            cursor: "pointer",
-                            fontSize: "13px",
-                            padding: 0
-                        }}
-                    >
-                        Forgot password?
-                    </button>
-                </div>
-
-                {serverError && <p className="error">{serverError}</p>}
-
-                <button type="submit" disabled={loading}>
-                    {loading ? "Logging in..." : "Login"}
-                </button>
-
-                <p style={{ textAlign: "center", marginTop: "12px", color: "#94a3b8" }}>
-                    Don't have an account?{" "}
-                    <Link to="/register" style={{ color: "#3b82f6" }}>Create Account</Link>
-                </p>
-            </form>
         </div>
     );
 };

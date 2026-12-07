@@ -65,6 +65,14 @@ const ResetPassword = () => {
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         autoComplete="new-password"
+                        style={{
+                            width: " 100%",
+                            padding: "10px",
+                            borderRadius: "8px",
+                            background: "var(--bg-input)",
+                            color: " var(--text-primary)",
+                            border: "1px solid var(--border-medium)"
+                        }}
                     />
                 </div>
 

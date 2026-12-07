@@ -5,6 +5,7 @@ import {
     Navigate
 } from "react-router-dom";
 
+import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -24,6 +25,7 @@ function App() {
     return (
         <BrowserRouter>
             <Routes>
+                <Route path="/" element={<Home />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/verify-email" element={<VerifyEmail />} />
@@ -42,12 +44,8 @@ function App() {
                 </Route>
 
                 <Route
-                    path="/"
-                    element={<Navigate to="/dashboard" replace />}
-                />
-                <Route
                     path="*"
-                    element={<Navigate to="/dashboard" replace />}
+                    element={<Navigate to="/" replace />}
                 />
             </Routes>
         </BrowserRouter>

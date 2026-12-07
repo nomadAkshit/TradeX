@@ -330,8 +330,7 @@ const resetPassword = async (req, res, next) => {
 // PUT /api/auth/profile
 const updateProfile = async (req, res, next) => {
     try {
-        const { name } = req.body || {};
-        const user = await authService.updateUserProfile(req.user.userId, name);
+        const user = await authService.updateUserProfile(req.user.userId, req.body || {});
         return res.status(200).json({
             success: true,
             message: "Profile updated successfully",

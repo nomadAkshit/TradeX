@@ -6,6 +6,15 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(255) NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     is_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    phone VARCHAR(25),
+    bio TEXT,
+    trading_style VARCHAR(40) DEFAULT 'Swing Trader',
+    risk_tolerance VARCHAR(20) DEFAULT 'MODERATE',
+    default_product VARCHAR(20) DEFAULT 'DELIVERY',
+    default_order_mode VARCHAR(20) DEFAULT 'MARKET',
+    email_alerts BOOLEAN NOT NULL DEFAULT TRUE,
+    profit_alert_pct NUMERIC(6, 2) NOT NULL DEFAULT 5.00,
+    loss_alert_pct NUMERIC(6, 2) NOT NULL DEFAULT 5.00,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
