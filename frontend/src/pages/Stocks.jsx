@@ -10,9 +10,10 @@ import EmptyState from "../components/EmptyState";
 import LoadingSkeleton from "../components/LoadingSkeleton";
 import ErrorMessage from "../components/ErrorMessage";
 
-import { getLiveYahooStocks } from "../api/market.api";
+import { getLiveYahooStocks, getMarketNews } from "../api/market.api";
 import { importStock } from "../api/stock.api";
 import { getWatchlist, addToWatchlist, removeFromWatchlist } from "../api/watchlist.api";
+import { getDeskSymbols, addDeskSymbol, removeDeskSymbol } from "../utils/tradeDeskStorage";
 
 const Stocks = () => {
     const navigate = useNavigate();
@@ -23,10 +24,13 @@ const Stocks = () => {
     const [searchingLive, setSearchingLive] = useState(false);
     const [error, setError] = useState(null);
 
-    // Watchlist lookup (by symbol and stock_id)
+    // Watchlist & Trade Desk lookup
     const [watchlistMap, setWatchlistMap] = useState({});
+    const [deskSymbols, setDeskSymbols] = useState(() => getDeskSymbols());
+    const [marketNews, setMarketNews] = useState([]);
     const [togglingSymbol, setTogglingSymbol] = useState(null);
     const [openingSymbol, setOpeningSymbol] = useState(null);
+    const [deskFeedback, setDeskFeedback] = useState("");
 
     // Filter and sorting state
     const [search, setSearch] = useState("");
@@ -59,10 +63,33 @@ const Stocks = () => {
         } catch (_) { }
     };
 
-    // Fetch watchlist IDs once on mount
+    // Fetch watchlist IDs & market news once on mount
     useEffect(() => {
         fetchWatchlistIds();
+        getMarketNews()
+            .then((res) => {
+                if (Array.isArray(res?.data)) setMarketNews(res.data);
+            })
+            .catch(() => {});
     }, []);
+
+    const handleToggleDesk = async (stock, e) => {
+        if (e) e.stopPropagation();
+        const sym = String(stock.symbol || "").toUpperCase();
+        if (deskSymbols.includes(sym)) {
+            setDeskSymbols(removeDeskSymbol(sym));
+            setDeskFeedback(`Removed ${sym} from Trade Desk.`);
+            return;
+        }
+        // Optimistically pin immediately so it never silently fails
+        setDeskSymbols(addDeskSymbol(sym));
+        setDeskFeedback(`Pinned ${sym} to your Dashboard Trade Desk!`);
+        try {
+            if (!stock.stock_id) {
+                await importStock(stock.yahoo_symbol || sym);
+            }
+        } catch (_) {}
+    };
 
     // Fetch live stocks from Yahoo Finance API
     useEffect(() => {
@@ -317,6 +344,32 @@ const Stocks = () => {
                         </div>
                     </div>
 
+                    {deskFeedback && (
+                        <div
+                            style={{
+                                marginBottom: 14,
+                                padding: "10px 14px",
+                                borderRadius: 10,
+                                background: "rgba(212, 175, 55, 0.12)",
+                                border: "1px solid rgba(212, 175, 55, 0.35)",
+                                color: "#f3e5ab",
+                                fontSize: 13,
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center"
+                            }}
+                        >
+                            <span>⚡ {deskFeedback}</span>
+                            <button
+                                type="button"
+                                className="btn-multicolor-sm"
+                                onClick={() => navigate("/dashboard")}
+                            >
+                                Open Trade Desk →
+                            </button>
+                        </div>
+                    )}
+
                     <div className="dashboard-panel market-panel" style={{ marginTop: 0 }}>
                         {filteredStocks.length === 0 ? (
                             <EmptyState
@@ -409,6 +462,21 @@ const Stocks = () => {
 
                                                                 <button
                                                                     type="button"
+                                                                    className={`watchlist-btn ${deskSymbols.includes(String(stock.symbol || "").toUpperCase()) ? "active" : ""}`}
+                                                                    style={{
+                                                                        padding: "5px 10px",
+                                                                        fontSize: 12,
+                                                                        borderColor: deskSymbols.includes(String(stock.symbol || "").toUpperCase()) ? "rgba(212,175,55,0.55)" : undefined,
+                                                                        color: deskSymbols.includes(String(stock.symbol || "").toUpperCase()) ? "#e5c158" : undefined
+                                                                    }}
+                                                                    onClick={(e) => handleToggleDesk(stock, e)}
+                                                                    title="Pin or remove from Dashboard Trade Desk"
+                                                                >
+                                                                    {deskSymbols.includes(String(stock.symbol || "").toUpperCase()) ? "✓ Desk" : "⚡ + Desk"}
+                                                                </button>
+
+                                                                <button
+                                                                    type="button"
                                                                     className="back-button"
                                                                     style={{ margin: 0, padding: "5px 12px", fontSize: 12 }}
                                                                     disabled={openingSymbol === stock.yahoo_symbol}
@@ -453,6 +521,39 @@ const Stocks = () => {
                             </>
                         )}
                     </div>
+
+                    {/* Live Market News & Catalysts */}
+                    {marketNews.length > 0 && (
+                        <div className="dashboard-panel" style={{ marginTop: 22 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: 17 }}>Live Market News &amp; Catalysts</h3>
+                                    <p style={{ color: "var(--text-secondary)", fontSize: 12.5, marginTop: 4 }}>
+                                        Latest market headlines affecting NSE, BSE &amp; global equities
+                                    </p>
+                                </div>
+                            </div>
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+                                {marketNews.map((item) => (
+                                    <a
+                                        key={item.uuid}
+                                        href={item.link}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="luxury-news-card"
+                                    >
+                                        <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text-primary)", lineHeight: 1.45, marginBottom: 6 }}>
+                                            {item.title}
+                                        </div>
+                                        <div style={{ fontSize: 11.5, color: "#d4af37", fontWeight: 600 }}>
+                                            {item.publisher}
+                                            {item.publishedAt ? ` • ${new Date(item.publishedAt).toLocaleDateString("en-IN")}` : ""}
+                                        </div>
+                                    </a>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </section>
             </main>
         </div>

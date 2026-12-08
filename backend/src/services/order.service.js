@@ -519,13 +519,14 @@ const sellStock = async (userId, stockId, quantity, options = {}) => {
 
         await client.query("COMMIT");
 
+        const realizedPnlNum = Number(realizedPnl) || 0;
         // Fire-and-forget sell execution notification (0ms latency impact)
         pool.query(
             `INSERT INTO notifications (user_id, title, message) VALUES ($1, $2, $3)`,
             [
                 userId,
                 `SELL Executed: ${quantity} ${stock.symbol}`,
-                `Sold ${quantity} shares of ${stock.symbol} @ ₹${livePrice.toFixed(2)}. Realized P&L: ${realizedPnl >= 0 ? "+" : ""}₹${realizedPnl.toFixed(2)}.`
+                `Sold ${quantity} shares of ${stock.symbol} @ ₹${livePrice.toFixed(2)}. Realized P&L: ${realizedPnlNum >= 0 ? "+" : "-"}₹${Math.abs(realizedPnlNum).toFixed(2)}.`
             ]
         ).catch(() => {});
 

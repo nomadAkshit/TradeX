@@ -1,4 +1,5 @@
 const marketService = require("../services/market.service");
+const { getMarketNewsAndMovers } = require("../services/alert.service");
 
 const getAllMarketPrices = async (req, res, next) => {
     try {
@@ -134,11 +135,26 @@ const getStockInsights = async (req, res, next) => {
     }
 };
 
+const getMarketNews = async (req, res, next) => {
+    try {
+        const pulse = await getMarketNewsAndMovers();
+        res.set("Cache-Control", "public, s-maxage=120, stale-while-revalidate=300");
+        return res.status(200).json({
+            success: true,
+            data: pulse.news || [],
+            movers: pulse.movers || []
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = {
     getAllMarketPrices,
     getMarketPriceByStockId,
     getStockPriceHistory,
     getMarketIndices,
     getLiveStocks,
-    getStockInsights
+    getStockInsights,
+    getMarketNews
 };

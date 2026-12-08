@@ -79,19 +79,27 @@ const getMarketNewsAndMovers = async () => {
     const now = Date.now();
     if (marketNewsCache.data.length === 0 || now - marketNewsCache.fetchedAt > 5 * 60 * 1000) {
         try {
-            const searchRes = await yahooFinance.search("NIFTY NSE India stock market", {
-                newsCount: 6,
-                quotesCount: 0
-            });
-            const news = (searchRes?.news || []).slice(0, 6).map((item) => ({
-                uuid: item.uuid || item.link,
-                title: item.title,
-                publisher: item.publisher || "Market Wire",
-                link: item.link,
-                publishedAt: item.providerPublishTime
-                    ? new Date(item.providerPublishTime).toISOString()
-                    : null
-            }));
+            const [res1, res2] = await Promise.all([
+                yahooFinance.search("stock market", { newsCount: 5, quotesCount: 0 }).catch(() => null),
+                yahooFinance.search("India", { newsCount: 5, quotesCount: 0 }).catch(() => null)
+            ]);
+            const combined = [...(res1?.news || []), ...(res2?.news || [])];
+            const seen = new Set();
+            const news = [];
+            for (const item of combined) {
+                if (!item?.title || !item?.link || seen.has(item.title)) continue;
+                seen.add(item.title);
+                news.push({
+                    uuid: item.uuid || item.link,
+                    title: item.title,
+                    publisher: item.publisher || "Market Wire",
+                    link: item.link,
+                    publishedAt: item.providerPublishTime
+                        ? new Date(item.providerPublishTime).toISOString()
+                        : null
+                });
+                if (news.length >= 6) break;
+            }
             if (news.length > 0) {
                 marketNewsCache = { data: news, fetchedAt: now };
             }
@@ -340,5 +348,6 @@ module.exports = {
     cancelAlert,
     getUserNotifications,
     markNotificationsRead,
-    processPriceAlerts
+    processPriceAlerts,
+    getMarketNewsAndMovers
 };

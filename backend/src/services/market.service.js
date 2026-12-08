@@ -12,6 +12,10 @@ const ALLOWED_TIMEFRAMES = ["1D", "1W", "1M", "3M", "1Y"];
 const MARKET_CACHE_TTL_MS = 15000;
 let marketPricesCache = { data: null, fetchedAt: 0 };
 
+const invalidateMarketCache = () => {
+    marketPricesCache = { data: null, fetchedAt: 0 };
+};
+
 const getAllMarketPrices = async () => {
     const now = Date.now();
     if (marketPricesCache.data && now - marketPricesCache.fetchedAt < MARKET_CACHE_TTL_MS) {
@@ -154,5 +158,6 @@ module.exports = {
     getStockPriceHistory,
     getMarketIndices,
     getLiveStocks,
-    getStockInsights
+    getStockInsights,
+    invalidateMarketCache
 };

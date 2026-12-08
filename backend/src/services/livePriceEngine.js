@@ -649,11 +649,21 @@ const getYahooChartHistory = async (symbol, exchange, timeframe = "1D", explicit
         }
     }
 
-    const sampled = downsampleQuotes(quotes, cfg.maxPoints);
-    return sampled.map((q) => ({
-        time: formatCandleLabel(q.date, timeframe),
-        price: +Number(q.close).toFixed(2)
-    }));
+    const sampled = downsampleQuotes(quotes, Math.max(cfg.maxPoints, 20));
+    return sampled.map((q) => {
+        const close = +Number(q.close).toFixed(2);
+        const open = Number.isFinite(Number(q.open)) ? +Number(q.open).toFixed(2) : close;
+        const high = Number.isFinite(Number(q.high)) ? +Number(q.high).toFixed(2) : Math.max(open, close);
+        const low = Number.isFinite(Number(q.low)) ? +Number(q.low).toFixed(2) : Math.min(open, close);
+        return {
+            time: formatCandleLabel(q.date, timeframe),
+            price: close,
+            open,
+            high,
+            low,
+            close
+        };
+    });
 };
 
 const startPriceEngine = async (intervalMs = 15000) => {

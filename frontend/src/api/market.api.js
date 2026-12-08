@@ -17,6 +17,11 @@ export const getMarketIndices = async () => {
     return response.data;
 };
 
+export const getMarketNews = async () => {
+    const response = await api.get("/market/news");
+    return response.data;
+};
+
 export const getMarketPriceByStockId = async (stockId) => {
     const response = await api.get(`/market/${stockId}`);
     return response.data;

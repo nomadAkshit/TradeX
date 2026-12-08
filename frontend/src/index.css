@@ -136,14 +136,14 @@ select {
 
 .auth-form input {
   width: 100%;
-  width: 100%;
-  padding: 10px;
-  border-radius: 8px;
+  padding: 13px 14px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
   background: var(--bg-input);
   color: var(--text-primary);
-  border: 1px solid var(--border-medium);
-  transition: border-color 0.15s ease,
-    box-shadow 0.15s ease;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .auth-form input:focus {
@@ -1342,7 +1342,7 @@ select {
 }
 
 .pro-tab.active {
-  background: var(--accent);
+  background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 55%, #10b981 100%);
   color: #ffffff;
   font-weight: 700;
 }
@@ -1530,13 +1530,13 @@ select {
 }
 
 .auth-form button[type="submit"] {
-  background: var(--accent);
+  background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 52%, #10b981 100%);
   color: #ffffff;
   font-weight: 700;
 }
 
 .auth-form button[type="submit"]:hover:not(:disabled) {
-  background: var(--accent-hover);
+  filter: brightness(1.08);
 }
 
 /* ==========================================================
@@ -2185,4 +2185,312 @@ select {
   .home-hero-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* ==========================================================
+   MULTI-COLOR BUTTONS & TRADE DESK TERMINAL LAYOUT
+   ========================================================== */
+
+.btn-multicolor,
+.btn-multicolor-sm {
+  border: none;
+  border-radius: 10px;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+  background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 50%, #10b981 100%);
+  box-shadow: 0 6px 20px rgba(6, 182, 212, 0.28), 0 3px 10px rgba(16, 185, 129, 0.2);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.btn-multicolor {
+  padding: 10px 16px;
+  font-size: 13.5px;
+}
+
+.btn-multicolor-sm {
+  padding: 5px 12px;
+  font-size: 12px;
+  border-radius: 999px;
+}
+
+.btn-multicolor:hover:not(:disabled),
+.btn-multicolor-sm:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: 0 10px 26px rgba(6, 182, 212, 0.36);
+}
+
+.dashboard-desk-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 2.1fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+.account-hero-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.desk-pill-switch {
+  display: inline-flex;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 4px;
+  width: max-content;
+}
+
+.desk-pill-switch button {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.desk-pill-switch button.active {
+  background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 55%, #10b981 100%);
+  color: #ffffff;
+}
+
+.desk-mode-pills {
+  display: inline-flex;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 4px;
+}
+
+.desk-mode-pills button {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.desk-mode-pills button.active {
+  background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 50%, #10b981 100%);
+  color: #ffffff;
+}
+
+.auto-desk-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: rgba(6, 182, 212, 0.1);
+  border: 1px solid rgba(6, 182, 212, 0.25);
+  font-size: 12.5px;
+  color: #67e8f9;
+}
+
+.trade-desk-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.trade-desk-card {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+
+.trade-desk-card:hover {
+  border-color: var(--border-medium);
+  transform: translateY(-2px);
+}
+
+.trade-desk-card.is-armed {
+  border-color: rgba(6, 182, 212, 0.55);
+  box-shadow: 0 12px 30px rgba(6, 182, 212, 0.16);
+}
+
+.trade-desk-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.desk-symbol-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.trade-desk-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.trade-desk-metrics>div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
+.trade-desk-metrics strong {
+  color: var(--text-primary);
+}
+
+.confidence-pill {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+
+.desk-card-btn {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.desk-approve-btn {
+  border: 1px solid var(--border-medium);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.desk-approve-btn:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.pnl-pill {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pnl-pill.pos {
+  background: rgba(34, 197, 94, 0.14);
+  color: #4ade80;
+}
+
+.pnl-pill.neg {
+  background: rgba(239, 68, 68, 0.14);
+  color: #f87171;
+}
+
+@media (max-width: 1100px) {
+  .dashboard-desk-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .trade-desk-cards {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  }
+}
+
+.live-trades-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.live-trades-table th,
+.live-trades-table td {
+  padding: 12px 16px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.live-trades-table .num-col {
+  text-align: right;
+}
+
+/* ==========================================================
+   LUXURY NEWS CARDS, MARKET STATUS & EYE-CATCHING POLISH
+   ========================================================== */
+
+.market-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.market-status-pill.is-open {
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.32);
+}
+
+.market-status-pill.is-closed {
+  background: rgba(212, 175, 55, 0.12);
+  color: #e5c158;
+  border: 1px solid rgba(212, 175, 55, 0.3);
+}
+
+.luxury-news-card {
+  display: block;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(32, 38, 52, 0.72) 0%, rgba(20, 25, 35, 0.9) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.16);
+  text-decoration: none;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.luxury-news-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(212, 175, 55, 0.45);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.dashboard-panel,
+.stat-card,
+.trade-desk-card {
+  background: linear-gradient(180deg, rgba(28, 34, 48, 0.92) 0%, rgba(20, 25, 35, 0.98) 100%);
+  border-color: rgba(212, 175, 55, 0.16);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.trade-desk-card.is-armed {
+  border-color: rgba(6, 182, 212, 0.65);
+  box-shadow: 0 14px 36px rgba(6, 182, 212, 0.2), inset 0 1px 0 rgba(212, 175, 55, 0.22);
 }
