@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 
 // Layout components
@@ -50,6 +50,7 @@ const Dashboard = () => {
     const [deskSymbols, setDeskSymbols] = useState(() => getDeskSymbols());
     const [deskQtyMap, setDeskQtyMap] = useState({});
     const [marketNews, setMarketNews] = useState([]);
+    const deskSliderRef = useRef(null);
     const [liveTab, setLiveTab] = useState("HOLDINGS"); // HOLDINGS | PENDING
     const [liveSearch, setLiveSearch] = useState("");
 
@@ -545,6 +546,26 @@ const Dashboard = () => {
                                             ↻ Reset Picks
                                         </button>
                                     )}
+                                    <div style={{ display: "inline-flex", gap: 4 }}>
+                                        <button
+                                            type="button"
+                                            className="back-button"
+                                            style={{ margin: 0, padding: "5px 10px", fontSize: 13 }}
+                                            onClick={() => deskSliderRef.current?.scrollBy({ left: -320, behavior: "smooth" })}
+                                            title="Previous cards"
+                                        >
+                                            ‹
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="back-button"
+                                            style={{ margin: 0, padding: "5px 10px", fontSize: 13 }}
+                                            onClick={() => deskSliderRef.current?.scrollBy({ left: 320, behavior: "smooth" })}
+                                            title="Next cards"
+                                        >
+                                            ›
+                                        </button>
+                                    </div>
                                     <button
                                         type="button"
                                         className="back-button"
@@ -606,7 +627,7 @@ const Dashboard = () => {
                                     </button>
                                 </div>
                             ) : (
-                            <div className="trade-desk-cards">
+                            <div className="trade-desk-cards" ref={deskSliderRef}>
                                 {deskSignals.map((sig) => {
                                     const isArmed = armedStockId === sig.stock_id;
                                     const isBusy = deskBusyId === sig.stock_id;

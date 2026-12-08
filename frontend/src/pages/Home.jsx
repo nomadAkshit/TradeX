@@ -1,8 +1,19 @@
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { getMarketIndices } from "../api/market.api";
 
 const Home = () => {
     const { user } = useAuth();
+    const [indices, setIndices] = useState([]);
+
+    useEffect(() => {
+        getMarketIndices()
+            .then((res) => {
+                if (Array.isArray(res?.data)) setIndices(res.data);
+            })
+            .catch(() => {});
+    }, []);
 
     const features = [
         {
@@ -218,6 +229,27 @@ const Home = () => {
                     </svg>
                 </div>
             </section>
+
+            {/* Live Market Pulse Strip */}
+            {indices.length > 0 && (
+                <div className="home-ticker-strip">
+                    {indices.map((idx) => {
+                        const up = Number(idx.change_percent) >= 0;
+                        return (
+                            <div key={idx.symbol} className="home-ticker-item">
+                                <span className="home-ticker-label">{idx.label}</span>
+                                <strong className="mono-num">
+                                    {idx.currency === "USD" ? "$" : "₹"}
+                                    {Number(idx.price).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </strong>
+                                <span style={{ color: up ? "#10b981" : "#f43f5e", fontSize: 12, fontWeight: 700 }}>
+                                    {up ? "▲ +" : "▼ "}{Number(idx.change_percent).toFixed(2)}%
+                                </span>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
 
             {/* Capabilities Grid */}
             <section id="features" className="home-section">
