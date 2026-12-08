@@ -181,13 +181,6 @@ const Dashboard = () => {
     // Build 3 Trade Desk cards strictly from:
     // 1) Shares pinned from Stocks ("+ Desk"), 2) Open Holdings, 3) Recent Orders, 4) Watchlist
     // (Or Quick Find search across all stocks when typing)
-    const userFocusSymbols = new Set([
-        ...deskSymbols,
-        ...holdings.map((h) => String(h.symbol || "").toUpperCase()),
-        ...orders.slice(0, 10).map((o) => String(o.symbol || "").toUpperCase()),
-        ...watchlist.map((w) => String(w.symbol || "").toUpperCase())
-    ]);
-
     const cleanDeskTerm = deskSearch.trim().toLowerCase();
     const deskPool = cleanDeskTerm
         ? stocksWithMetrics.filter(
@@ -201,7 +194,7 @@ const Dashboard = () => {
                 (s) =>
                     s.last_price > 0 &&
                     !dismissedIds.includes(s.stock_id) &&
-                    userFocusSymbols.has(String(s.symbol || "").toUpperCase())
+                    deskSymbols.includes(String(s.symbol || "").toUpperCase())
             )
             .sort((a, b) => {
                 const aPinned = deskSymbols.includes(String(a.symbol || "").toUpperCase()) ? 1 : 0;
@@ -263,7 +256,7 @@ const Dashboard = () => {
     };
 
     const handleDeskExecute = async (sig) => {
-        const qty = Math.max(1, Number(deskQtyMap[sig.stock_id] || 1));
+        const qty = Math.max(1, Number(deskQtyMap[sig.stock_id] || 10));
         setDeskBusyId(sig.stock_id);
         setDeskNotice(null);
         try {
@@ -631,7 +624,7 @@ const Dashboard = () => {
                                 {deskSignals.map((sig) => {
                                     const isArmed = armedStockId === sig.stock_id;
                                     const isBusy = deskBusyId === sig.stock_id;
-                                    const selectedQty = deskQtyMap[sig.stock_id] || 1;
+                                    const selectedQty = deskQtyMap[sig.stock_id] || 10;
                                     return (
                                         <div
                                             key={sig.stock_id}
@@ -693,7 +686,7 @@ const Dashboard = () => {
                                                 <div>
                                                     <span>Qty</span>
                                                     <div style={{ display: "flex", gap: 4 }}>
-                                                        {[1, 5, 10].map((q) => (
+                                                        {[10, 25, 50].map((q) => (
                                                             <button
                                                                 key={q}
                                                                 type="button"
@@ -752,199 +745,6 @@ const Dashboard = () => {
                             </div>
                             )}
                         </div>
-                    </div>
-
-                    {/* My Live Trades & Pending Orders Table */}
-                    <div className="dashboard-panel live-trades-panel" style={{ marginTop: 22 }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                                <h3 style={{ margin: 0, fontSize: 18 }}>My Live Trades</h3>
-                                <div className="desk-mode-pills">
-                                    <button
-                                        type="button"
-                                        className={liveTab === "HOLDINGS" ? "active" : ""}
-                                        onClick={() => setLiveTab("HOLDINGS")}
-                                    >
-                                        Holdings ({holdings.length})
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={liveTab === "PENDING" ? "active" : ""}
-                                        onClick={() => setLiveTab("PENDING")}
-                                    >
-                                        Pending Orders ({pendingOrders.length})
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                                <input
-                                    type="text"
-                                    placeholder="Search symbol..."
-                                    value={liveSearch}
-                                    onChange={(e) => setLiveSearch(e.target.value)}
-                                    style={{
-                                        padding: "6px 12px",
-                                        borderRadius: 999,
-                                        fontSize: 12.5,
-                                        background: "var(--bg-input)",
-                                        color: "var(--text-primary)",
-                                        border: "1px solid var(--border-medium)",
-                                        width: 170
-                                    }}
-                                />
-                                <button
-                                    type="button"
-                                    className="back-button"
-                                    style={{ margin: 0, padding: "6px 12px", fontSize: 12 }}
-                                    onClick={() => navigate("/orders")}
-                                >
-                                    History
-                                </button>
-                                {liveTab === "HOLDINGS" && holdings.length > 0 && (
-                                    <button
-                                        type="button"
-                                        className="back-button"
-                                        style={{ margin: 0, fontSize: 12, borderColor: "rgba(239,68,68,0.35)", color: "#f87171" }}
-                                        disabled={deskBusyId === "ALL"}
-                                        onClick={handleCloseAllHoldings}
-                                    >
-                                        {deskBusyId === "ALL" ? "Closing All..." : "Close All"}
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        {liveTab === "HOLDINGS" ? (
-                            filteredHoldings.length === 0 ? (
-                                <p style={{ color: "var(--text-secondary)", fontSize: 13.5, padding: "12px 0" }}>
-                                    {holdings.length === 0
-                                        ? "No open holdings yet. Approve & confirm a trade from the Trade Desk above."
-                                        : `No holdings match "${liveSearch}".`}
-                                </p>
-                            ) : (
-                                <div className="table-responsive">
-                                    <table className="data-table live-trades-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Symbol</th>
-                                                <th className="num-col">Last Price</th>
-                                                <th className="num-col">Total P/L</th>
-                                                <th className="num-col">Trade %</th>
-                                                <th className="num-col">Value</th>
-                                                <th className="num-col">Qty</th>
-                                                <th className="num-col">Avg Cost</th>
-                                                <th className="num-col">Cost Basis</th>
-                                                <th className="num-col">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {filteredHoldings.map((h) => {
-                                                const liveP = priceMap[h.stock_id] || Number(h.current_price || h.average_buy_price);
-                                                const avgP = Number(h.average_buy_price || 0);
-                                                const qty = Number(h.quantity || 0);
-                                                const costBasis = qty * avgP;
-                                                const val = qty * liveP;
-                                                const pnl = val - costBasis;
-                                                const pnlPct = costBasis > 0 ? (pnl / costBasis) * 100 : 0;
-                                                const up = pnl >= 0;
-                                                return (
-                                                    <tr key={h.holding_id || h.stock_id}>
-                                                        <td
-                                                            style={{ fontWeight: 700, cursor: "pointer" }}
-                                                            onClick={() => navigate(`/stocks/${h.stock_id}`)}
-                                                        >
-                                                            {h.symbol}
-                                                        </td>
-                                                        <td className="mono-num num-col">₹{liveP.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
-                                                        <td className="num-col">
-                                                            <span className={`pnl-pill ${up ? "pos" : "neg"}`}>
-                                                                {up ? "+" : "-"}₹{Math.abs(pnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                            </span>
-                                                        </td>
-                                                        <td className="num-col">
-                                                            <span className={`pnl-pill ${up ? "pos" : "neg"}`}>
-                                                                {up ? "+" : ""}{pnlPct.toFixed(2)}%
-                                                            </span>
-                                                        </td>
-                                                        <td className="mono-num num-col">₹{val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                                                        <td className="num-col">{qty}</td>
-                                                        <td className="mono-num num-col">₹{avgP.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
-                                                        <td className="mono-num num-col">₹{costBasis.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
-                                                        <td className="num-col">
-                                                            <button
-                                                                type="button"
-                                                                className="back-button"
-                                                                style={{ margin: 0, padding: "5px 12px", fontSize: 12 }}
-                                                                disabled={deskBusyId === h.stock_id}
-                                                                onClick={() => handleCloseHolding(h)}
-                                                            >
-                                                                {deskBusyId === h.stock_id ? "..." : "Close"}
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )
-                        ) : filteredPending.length === 0 ? (
-                            <p style={{ color: "var(--text-secondary)", fontSize: 13.5, padding: "12px 0" }}>
-                                No pending Limit, Stop-Loss, or Bracket orders right now.
-                            </p>
-                        ) : (
-                            <div className="table-responsive">
-                                <table className="data-table live-trades-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Order</th>
-                                            <th>Symbol</th>
-                                            <th>Mode</th>
-                                            <th className="num-col">Qty</th>
-                                            <th className="num-col">Trigger / Limit</th>
-                                            <th className="num-col">SL / Target</th>
-                                            <th className="num-col">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {filteredPending.map((ord) => (
-                                            <tr key={ord.order_id}>
-                                                <td>
-                                                    <span className={`transaction-type ${ord.order_type?.toLowerCase()}`}>
-                                                        {ord.order_type}
-                                                    </span>
-                                                </td>
-                                                <td style={{ fontWeight: 700, cursor: "pointer" }} onClick={() => navigate(`/stocks/${ord.stock_id}`)}>
-                                                    {ord.symbol}
-                                                </td>
-                                                <td style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
-                                                    {ord.product_type} • {ord.order_mode}
-                                                </td>
-                                                <td className="num-col">{ord.quantity}</td>
-                                                <td className="mono-num num-col">
-                                                    ₹{Number(ord.limit_price || ord.stop_loss_price || ord.order_price || 0).toFixed(2)}
-                                                </td>
-                                                <td className="mono-num num-col">
-                                                    {ord.stop_loss_price ? `SL ₹${Number(ord.stop_loss_price).toFixed(2)}` : "—"} / {ord.target_price ? `TGT ₹${Number(ord.target_price).toFixed(2)}` : "—"}
-                                                </td>
-                                                <td className="num-col">
-                                                    <button
-                                                        type="button"
-                                                        className="back-button"
-                                                        style={{ margin: 0, padding: "5px 12px", fontSize: 12, borderColor: "rgba(239,68,68,0.35)", color: "#f87171" }}
-                                                        disabled={deskBusyId === `ORD_${ord.order_id}`}
-                                                        onClick={() => handleCancelPendingOrder(ord.order_id)}
-                                                    >
-                                                        {deskBusyId === `ORD_${ord.order_id}` ? "..." : "Cancel"}
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
                     </div>
 
                     {/* Top Stats Grid */}
