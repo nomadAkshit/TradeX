@@ -27,6 +27,8 @@ const StockDetails = () => {
     const [timeframe, setTimeframe] = useState("1D");
     const [isWatchlisted, setIsWatchlisted] = useState(false);
     const [recentOrders, setRecentOrders] = useState([]);
+    const [allStockOrders, setAllStockOrders] = useState([]);
+    const [holdingInfo, setHoldingInfo] = useState(null);
     const [walletBalance, setWalletBalance] = useState(0);
     const [ownedQty, setOwnedQty] = useState(0);
 
@@ -61,10 +63,13 @@ const StockDetails = () => {
 
         const holdings = Array.isArray(portRes?.data) ? portRes.data : [];
         const match = holdings.find((h) => String(h.stock_id) === String(stockId));
+        setHoldingInfo(match || null);
         setOwnedQty(match ? Number(match.quantity || 0) : 0);
 
         const allOrders = Array.isArray(ordersRes?.data) ? ordersRes.data : [];
-        setRecentOrders(allOrders.filter((o) => o.symbol === symbol).slice(0, 6));
+        const stockOrders = allOrders.filter((o) => String(o.stock_id) === String(stockId) || o.symbol === symbol);
+        setAllStockOrders(stockOrders);
+        setRecentOrders(stockOrders.slice(0, 6));
     };
 
     useEffect(() => {
@@ -95,10 +100,13 @@ const StockDetails = () => {
 
                     const holdings = Array.isArray(portRes?.data) ? portRes.data : [];
                     const match = holdings.find((h) => String(h.stock_id) === String(stockId));
+                    setHoldingInfo(match || null);
                     setOwnedQty(match ? Number(match.quantity || 0) : 0);
 
                     const allOrders = Array.isArray(ordersRes.data) ? ordersRes.data : [];
-                    setRecentOrders(allOrders.filter((o) => o.symbol === stockData.symbol).slice(0, 6));
+                    const stockOrders = allOrders.filter((o) => String(o.stock_id) === String(stockId) || o.symbol === stockData.symbol);
+                    setAllStockOrders(stockOrders);
+                    setRecentOrders(stockOrders.slice(0, 6));
                 }
             } catch (err) {
                 if (isMounted) {
@@ -583,6 +591,82 @@ const StockDetails = () => {
                                     </strong>
                                 </div>
 
+                                {/* Per-Stock Position, All-Time Invested & Partial Sell P&L Preview */}
+                                {(() => {
+                                    const avgBuy = Number(holdingInfo?.average_buy_price || 0);
+                                    const investedNow = ownedQty * avgBuy;
+                                    const currentVal = ownedQty * currentPrice;
+                                    const unrealizedPnl = currentVal - investedNow;
+                                    const unrealizedPct = investedNow > 0 ? (unrealizedPnl / investedNow) * 100 : 0;
+                                    const allTimeBought = allStockOrders
+                                        .filter((o) => o.order_type === "BUY" && o.status === "EXECUTED")
+                                        .reduce((sum, o) => sum + Number(o.executed_quantity || o.quantity || 0) * Number(o.executed_price || o.order_price || 0), 0);
+
+                                    const qtyNum = Math.max(0, Number(quantity) || 0);
+                                    const sellSimQty = ownedQty > 0 ? Math.min(qtyNum, ownedQty) : 0;
+                                    const sellSimPnl = (activePrice - avgBuy) * sellSimQty;
+                                    const sellSimPct = avgBuy > 0 ? ((activePrice - avgBuy) / avgBuy) * 100 : 0;
+                                    const remainingShares = Math.max(0, ownedQty - sellSimQty);
+
+                                    return (
+                                        <div
+                                            style={{
+                                                marginBottom: 14,
+                                                padding: "12px 14px",
+                                                borderRadius: 10,
+                                                background: "rgba(59, 130, 246, 0.08)",
+                                                border: "1px solid rgba(59, 130, 246, 0.22)",
+                                                fontSize: 12.5,
+                                                display: "flex",
+                                                flexDirection: "column",
+                                                gap: 6
+                                            }}
+                                        >
+                                            <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, color: "var(--text-primary)" }}>
+                                                <span>Your {stock.symbol} Position</span>
+                                                <span className="mono-num">{ownedQty} Shares</span>
+                                            </div>
+                                            {ownedQty > 0 && (
+                                                <>
+                                                    <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
+                                                        <span>Avg Buy • Current Invested</span>
+                                                        <strong className="mono-num" style={{ color: "var(--text-primary)" }}>
+                                                            ₹{avgBuy.toFixed(2)} • ₹{investedNow.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                        </strong>
+                                                    </div>
+                                                    <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
+                                                        <span>Unrealized P&amp;L</span>
+                                                        <strong className="mono-num" style={{ color: unrealizedPnl >= 0 ? "#22c55e" : "#ef4444" }}>
+                                                            {unrealizedPnl >= 0 ? "+" : "-"}₹{Math.abs(unrealizedPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({unrealizedPnl >= 0 ? "+" : ""}{unrealizedPct.toFixed(2)}%)
+                                                        </strong>
+                                                    </div>
+                                                </>
+                                            )}
+                                            <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
+                                                <span>All-Time Bought ({stock.symbol})</span>
+                                                <strong className="mono-num" style={{ color: "var(--text-primary)" }}>
+                                                    ₹{allTimeBought.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                </strong>
+                                            </div>
+
+                                            {ownedQty > 0 && sellSimQty > 0 && (
+                                                <div style={{ marginTop: 4, paddingTop: 6, borderTop: "1px dashed rgba(255,255,255,0.12)" }}>
+                                                    <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
+                                                        <span>If Selling {sellSimQty} of {ownedQty} sh:</span>
+                                                        <strong className="mono-num" style={{ color: sellSimPnl >= 0 ? "#22c55e" : "#ef4444" }}>
+                                                            {sellSimPnl >= 0 ? "+" : "-"}₹{Math.abs(sellSimPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({sellSimPnl >= 0 ? "+" : ""}{sellSimPct.toFixed(2)}%)
+                                                        </strong>
+                                                    </div>
+                                                    <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-muted)", fontSize: 11.5, marginTop: 2 }}>
+                                                        <span>Remaining After Sell</span>
+                                                        <span className="mono-num">{remainingShares} shares</span>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
+
                                 {orderMessage && (
                                     <div
                                         className={`order-message ${orderMessage.type}`}
@@ -776,6 +860,25 @@ const StockDetails = () => {
                                     </strong>
                                 </div>
                             )}
+                            <div className="order-modal-row">
+                                <span>{pendingConfirm.type === "BUY" ? "Shares Being Added" : "Shares Being Sold"}</span>
+                                <strong className="mono-num" style={{ color: pendingConfirm.type === "BUY" ? "#22c55e" : "#ef4444" }}>
+                                    {pendingConfirm.type === "BUY" ? `+${pendingConfirm.qty}` : `-${pendingConfirm.qty}`} sh ({ownedQty} → {pendingConfirm.type === "BUY" ? ownedQty + pendingConfirm.qty : Math.max(0, ownedQty - pendingConfirm.qty)} sh)
+                                </strong>
+                            </div>
+                            {pendingConfirm.type === "SELL" && (() => {
+                                const avgBuy = Number(holdingInfo?.average_buy_price || pendingConfirm.execPrice || 0);
+                                const estSellPnl = (pendingConfirm.execPrice - avgBuy) * pendingConfirm.qty;
+                                const estSellPct = avgBuy > 0 ? ((pendingConfirm.execPrice - avgBuy) / avgBuy) * 100 : 0;
+                                return (
+                                    <div className="order-modal-row">
+                                        <span>Est. Realized Profit / Loss</span>
+                                        <strong className="mono-num" style={{ color: estSellPnl >= 0 ? "#22c55e" : "#ef4444" }}>
+                                            {estSellPnl >= 0 ? "+" : "-"}₹{Math.abs(estSellPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({estSellPnl >= 0 ? "+" : ""}{estSellPct.toFixed(2)}%)
+                                        </strong>
+                                    </div>
+                                );
+                            })()}
                             <div className="order-modal-row order-modal-total">
                                 <span>{pendingConfirm.type === "BUY" ? "Net Margin + Est. Fees" : "Est. Net Proceeds"}</span>
                                 <strong className="mono-num">
