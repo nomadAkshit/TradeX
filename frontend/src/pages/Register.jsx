@@ -71,7 +71,7 @@ const Register = () => {
         try {
             try {
                 await logoutUser();
-            } catch (_) {}
+            } catch (_) { }
 
             const email = form.email.trim().toLowerCase();
 
