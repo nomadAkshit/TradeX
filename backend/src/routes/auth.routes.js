@@ -8,7 +8,8 @@ const { createRateLimiter } = require("../middleware/rate-limit.middleware");
 const authRateLimiter = createRateLimiter({
     windowMs: 15 * 60 * 1000,
     max: 30,
-    message: "Too many authentication attempts. Please try again in a few minutes."
+    prefix: "auth",
+    message: "Too many authentication attempts. Please try again later."
 });
 
 // Email verification link endpoints

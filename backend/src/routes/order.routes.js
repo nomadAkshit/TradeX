@@ -10,6 +10,12 @@ const { createRateLimiter } = require("../middleware/rate-limit.middleware");
 const orderRateLimiter = createRateLimiter({
     windowMs: 60 * 1000,
     max: 30,
+    prefix: "orders",
+
+    // Limit each authenticated user independently.
+    keyGenerator: (req) =>
+        `user:${req.user.userId}:${req.path}`,
+
     message: "Too many order requests. Please slow down."
 });
 
