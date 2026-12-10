@@ -176,6 +176,7 @@ CREATE TABLE IF NOT EXISTS watchlists (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id BIGINT NOT NULL,
     stock_id BIGINT NOT NULL,
+    list_number SMALLINT NOT NULL DEFAULT 1 CHECK (list_number BETWEEN 1 AND 5),
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_watchlist_user
@@ -188,8 +189,8 @@ CREATE TABLE IF NOT EXISTS watchlists (
         REFERENCES stocks(id)
         ON DELETE CASCADE,
 
-    CONSTRAINT unique_user_stock
-        UNIQUE (user_id, stock_id)
+    CONSTRAINT unique_user_stock_list
+        UNIQUE (user_id, stock_id, list_number)
 );
 
 CREATE TABLE IF NOT EXISTS email_verifications (

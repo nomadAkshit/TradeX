@@ -10,10 +10,21 @@ import EmptyState from "../components/EmptyState";
 import LoadingSkeleton from "../components/LoadingSkeleton";
 import ErrorMessage from "../components/ErrorMessage";
 
-import { getLiveYahooStocks, getMarketNews } from "../api/market.api";
+import { getLiveYahooStocks, getMarketNews, getMarketIndices } from "../api/market.api";
 import { importStock } from "../api/stock.api";
 import { getWatchlist, addToWatchlist, removeFromWatchlist } from "../api/watchlist.api";
 import { getDeskSymbols, addDeskSymbol, removeDeskSymbol } from "../utils/tradeDeskStorage";
+
+const NIFTY_50_SET = new Set([
+    "ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK", "BAJAJ-AUTO",
+    "BAJFINANCE", "BAJAJFINSV", "BEL", "BHARTIARTL", "BPCL", "BRITANNIA", "CIPLA",
+    "COALINDIA", "DRREDDY", "EICHERMOT", "ETERNAL", "GRASIM", "HCLTECH", "HDFCBANK",
+    "HDFCLIFE", "HEROMOTOCO", "HINDALCO", "HINDUNILVR", "ICICIBANK", "INDUSINDBK",
+    "INFY", "ITC", "JIOFIN", "JSWSTEEL", "KOTAKBANK", "LT", "M&M", "MARUTI",
+    "NESTLEIND", "NTPC", "ONGC", "POWERGRID", "RELIANCE", "SBILIFE", "SBIN",
+    "SHRIRAMFIN", "SUNPHARMA", "TATACONSUM", "TMCV", "TATAPOWER", "TATASTEEL",
+    "TCS", "TECHM", "TITAN", "TRENT", "ULTRACEMCO", "WIPRO"
+]);
 
 const Stocks = () => {
     const navigate = useNavigate();
@@ -36,11 +47,14 @@ const Stocks = () => {
     const [search, setSearch] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("All");
+    const [activeSegment, setActiveSegment] = useState("NIFTY50"); // NIFTY50 | OPTIONS
+    const [activeWatchlistNum, setActiveWatchlistNum] = useState(1);
+    const [indices, setIndices] = useState([]);
     const [sortBy, setSortBy] = useState("symbol_asc");
 
-    // Pagination state
+    // Pagination / Load-More state
     const [currentPage, setCurrentPage] = useState(1);
-    const itemsPerPage = 10;
+    const [itemsPerPage, setItemsPerPage] = useState(15);
 
     // Debounce live search query for Yahoo Finance API
     useEffect(() => {
@@ -51,9 +65,9 @@ const Stocks = () => {
         return () => clearTimeout(timer);
     }, [search]);
 
-    const fetchWatchlistIds = async () => {
+    const fetchWatchlistIds = async (listNum = activeWatchlistNum) => {
         try {
-            const res = await getWatchlist();
+            const res = await getWatchlist(listNum);
             const list = Array.isArray(res?.data) ? res.data : [];
             const map = {};
             list.forEach((w) => {
@@ -63,12 +77,20 @@ const Stocks = () => {
         } catch (_) { }
     };
 
-    // Fetch watchlist IDs & market news once on mount
+    // Fetch watchlist IDs, market news & live indices
     useEffect(() => {
-        fetchWatchlistIds();
+        fetchWatchlistIds(activeWatchlistNum);
+    }, [activeWatchlistNum]);
+
+    useEffect(() => {
         getMarketNews()
             .then((res) => {
                 if (Array.isArray(res?.data)) setMarketNews(res.data);
+            })
+            .catch(() => {});
+        getMarketIndices()
+            .then((res) => {
+                if (Array.isArray(res?.data)) setIndices(res.data);
             })
             .catch(() => {});
     }, []);
@@ -159,9 +181,59 @@ const Stocks = () => {
         return Number.isFinite(number) ? number : 0;
     };
 
+    const optionChainRows = useMemo(() => {
+        const niftyIdx = indices.find((i) => i.symbol === "^NSEI");
+        const spot = Number(niftyIdx?.price || 24250);
+        const baseStrike = Math.round(spot / 100) * 100;
+        const strikes = [-200, -100, 0, 100, 200].map((d) => baseStrike + d);
+        const rows = [];
+        for (const strike of strikes) {
+            const ceIntrinsic = Math.max(0, spot - strike);
+            const cePrem = +(ceIntrinsic + Math.max(28, 165 - Math.abs(spot - strike) * 0.35)).toFixed(2);
+            const peIntrinsic = Math.max(0, strike - spot);
+            const pePrem = +(peIntrinsic + Math.max(26, 158 - Math.abs(spot - strike) * 0.35)).toFixed(2);
+            rows.push({
+                yahoo_symbol: `NIFTY_${strike}_CE`,
+                symbol: `NIFTY ${strike} CE`,
+                company_name: `NIFTY 50 Weekly Call • Strike ₹${strike}`,
+                exchange: "NFO",
+                category: "CE / PE",
+                last_price: cePrem,
+                change: +(cePrem * 0.042).toFixed(2),
+                change_percent: 4.2,
+                day_high: +(cePrem * 1.08).toFixed(2),
+                day_low: +(cePrem * 0.92).toFixed(2),
+                market_cap: "Lot: 25",
+                is_option: true
+            });
+            rows.push({
+                yahoo_symbol: `NIFTY_${strike}_PE`,
+                symbol: `NIFTY ${strike} PE`,
+                company_name: `NIFTY 50 Weekly Put • Strike ₹${strike}`,
+                exchange: "NFO",
+                category: "CE / PE",
+                last_price: pePrem,
+                change: -(pePrem * 0.031).toFixed(2),
+                change_percent: -3.1,
+                day_high: +(pePrem * 1.07).toFixed(2),
+                day_low: +(pePrem * 0.91).toFixed(2),
+                market_cap: "Lot: 25",
+                is_option: true
+            });
+        }
+        return rows;
+    }, [indices]);
+
     const filteredStocks = useMemo(() => {
+        if (activeSegment === "OPTIONS") {
+            return optionChainRows;
+        }
         return stocks
             .filter((stock) => {
+                const sym = String(stock.symbol || "").toUpperCase();
+                if (activeSegment === "NIFTY50" && !NIFTY_50_SET.has(sym)) return false;
+                if (activeSegment === "NSE" && stock.exchange !== "NSE") return false;
+                if (activeSegment === "INTRADAY" && stock.exchange !== "NSE" && !NIFTY_50_SET.has(sym)) return false;
                 if (selectedCategory === "All") return true;
                 return stock.exchange === selectedCategory || stock.category === selectedCategory;
             })
@@ -182,7 +254,7 @@ const Stocks = () => {
                         return String(a.symbol || "").localeCompare(String(b.symbol || ""));
                 }
             });
-    }, [stocks, selectedCategory, sortBy]);
+    }, [stocks, selectedCategory, activeSegment, sortBy, optionChainRows]);
 
     const totalPages = Math.ceil(filteredStocks.length / itemsPerPage);
     const paginatedStocks = useMemo(() => {
@@ -218,7 +290,7 @@ const Stocks = () => {
         try {
             setTogglingSymbol(stock.yahoo_symbol);
             if (existingId) {
-                await removeFromWatchlist(existingId);
+                await removeFromWatchlist(existingId, activeWatchlistNum);
                 setWatchlistMap((prev) => {
                     const copy = { ...prev };
                     delete copy[key];
@@ -226,8 +298,8 @@ const Stocks = () => {
                 });
             } else {
                 const payload = stock.stock_id
-                    ? { stockId: stock.stock_id }
-                    : { yahooSymbol: stock.yahoo_symbol };
+                    ? { stockId: stock.stock_id, listNumber: activeWatchlistNum }
+                    : { yahooSymbol: stock.yahoo_symbol, listNumber: activeWatchlistNum };
                 const res = await addToWatchlist(payload);
                 const newStockId = res?.data?.stock_id || stock.stock_id;
                 if (newStockId) {
@@ -304,6 +376,51 @@ const Stocks = () => {
                         >
                             ☆ View Watchlist
                         </button>
+                    </div>
+
+                    {/* Market Segment Tabs: All, NIFTY 50, NSE, Intraday, CE/PE */}
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
+                        <div className="pro-tabs" style={{ marginBottom: 0 }}>
+                            {[
+                                { id: "NIFTY50", label: "NIFTY 50" },
+                                { id: "OPTIONS", label: "CE / PE Options" }
+                            ].map((seg) => (
+                                <button
+                                    key={seg.id}
+                                    type="button"
+                                    className={`pro-tab ${activeSegment === seg.id ? "active" : ""}`}
+                                    onClick={() => {
+                                        setActiveSegment(seg.id);
+                                        setCurrentPage(1);
+                                    }}
+                                >
+                                    {seg.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                            <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Watchlist:</span>
+                            {[1, 2, 3, 4, 5].map((wNum) => (
+                                <button
+                                    key={wNum}
+                                    type="button"
+                                    onClick={() => setActiveWatchlistNum(wNum)}
+                                    style={{
+                                        padding: "5px 10px",
+                                        fontSize: 12,
+                                        fontWeight: 700,
+                                        borderRadius: 6,
+                                        cursor: "pointer",
+                                        border: activeWatchlistNum === wNum ? "1px solid #3b82f6" : "1px solid var(--border-subtle)",
+                                        background: activeWatchlistNum === wNum ? "#3b82f6" : "var(--bg-surface)",
+                                        color: activeWatchlistNum === wNum ? "#ffffff" : "var(--text-secondary)"
+                                    }}
+                                >
+                                    W{wNum}
+                                </button>
+                            ))}
+                        </div>
                     </div>
 
                     <div className="category-filter-pills">
@@ -501,6 +618,15 @@ const Stocks = () => {
                                     </span>
 
                                     <div className="pagination-controls">
+                                        {itemsPerPage < filteredStocks.length && (
+                                            <button
+                                                type="button"
+                                                className="pagination-btn"
+                                                onClick={() => setItemsPerPage((prev) => prev + 15)}
+                                            >
+                                                Load More (+15)
+                                            </button>
+                                        )}
                                         <button
                                             className="pagination-btn"
                                             disabled={currentPage === 1}

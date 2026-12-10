@@ -3,11 +3,11 @@ const watchlistService = require("../services/watchlist.service");
 // Add stock
 const addStock = async (req, res, next) => {
     try {
-        const { stockId, yahooSymbol } = req.body;
+        const { stockId, yahooSymbol, listNumber } = req.body;
         const userId = req.user.userId;
 
         const watchlistItem =
-            await watchlistService.addToWatchlist(userId, stockId, yahooSymbol);
+            await watchlistService.addToWatchlist(userId, stockId, yahooSymbol, listNumber);
 
         return res.status(201).json({
             success: true,
@@ -40,7 +40,7 @@ const getMyWatchlist = async (req, res, next) => {
         const userId = req.user.userId;
 
         const watchlist =
-            await watchlistService.getWatchlist(userId);
+            await watchlistService.getWatchlist(userId, req.query.list);
 
         return res.status(200).json({
             success: true,
@@ -86,7 +86,7 @@ const removeStock = async (req, res, next) => {
         const userId = req.user.userId;
 
         const removed =
-            await watchlistService.removeFromWatchlist(userId, stockId);
+            await watchlistService.removeFromWatchlist(userId, stockId, req.query.list);
 
         if (!removed) {
             return res.status(404).json({

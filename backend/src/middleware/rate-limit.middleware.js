@@ -1,36 +1,86 @@
-/**
- * Lightweight in-memory rate limiter middleware for auth & order endpoints.
- */
-const createRateLimiter = ({ windowMs = 15 * 60 * 1000, max = 20, message = "Too many requests. Please try again later." } = {}) => {
-    const hits = new Map();
 
-    return (req, res, next) => {
-        const key = `${req.ip || req.socket?.remoteAddress || "unknown"}:${req.baseUrl}${req.path}`;
-        const now = Date.now();
-        const entry = hits.get(key);
+const { Redis } = require("@upstash/redis");
+const { Ratelimit } = require("@upstash/ratelimit");
 
-        if (!entry || now > entry.resetAt) {
-            hits.set(key, { count: 1, resetAt: now + windowMs });
-        } else {
-            entry.count += 1;
-            if (entry.count > max) {
-                const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
-                res.set("Retry-After", String(retryAfterSec));
+let redis = null;
+
+const getRedis = () => {
+    if (!redis) {
+        const url = process.env.UPSTASH_REDIS_REST_URL;
+        const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+
+        if (!url || !token) {
+            throw new Error("Upstash Redis credentials are missing");
+        }
+
+        redis = new Redis({ url, token });
+    }
+
+    return redis;
+};
+
+const createRateLimiter = ({
+    windowMs = 15 * 60 * 1000,
+    max = 20,
+    message = "Too many requests. Please try again later.",
+    prefix = "tradex",
+    keyGenerator
+} = {}) => {
+
+    // Each limiter gets its own configuration and shared Redis counter.
+    const limiter = new Ratelimit({
+        redis: getRedis(),
+        limiter: Ratelimit.slidingWindow(
+            max,
+            `${windowMs / 1000} s`
+        ),
+        prefix: `tradex:${prefix}`,
+        analytics: false
+    });
+
+    return async (req, res, next) => {
+        try {
+            const ip =
+                req.ip ||
+                req.socket?.remoteAddress ||
+                "unknown";
+
+            const identifier = keyGenerator
+                ? keyGenerator(req)
+                : `${ip}:${req.baseUrl}${req.path}`;
+
+            const result = await limiter.limit(identifier);
+
+            res.set("RateLimit-Limit", String(result.limit));
+            res.set("RateLimit-Remaining", String(result.remaining));
+            res.set("RateLimit-Reset", String(result.reset));
+
+            if (!result.success) {
+                const retryAfter = Math.max(
+                    1,
+                    Math.ceil((result.reset - Date.now()) / 1000)
+                );
+
+                res.set("Retry-After", String(retryAfter));
+
                 return res.status(429).json({
                     success: false,
                     message
                 });
             }
-        }
 
-        // Periodic opportunistic cleanup to keep memory bounded
-        if (hits.size > 500) {
-            for (const [k, v] of hits.entries()) {
-                if (now > v.resetAt) hits.delete(k);
-            }
-        }
+            return next();
 
-        return next();
+        } catch (error) {
+            console.error("Redis rate limiter error:", error.message);
+
+            // Fail closed: don't silently disable protection
+            // if Redis is unavailable.
+            return res.status(503).json({
+                success: false,
+                message: "Request protection is temporarily unavailable. Please try again."
+            });
+        }
     };
 };
 

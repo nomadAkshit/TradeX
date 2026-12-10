@@ -19,6 +19,7 @@ const Watchlist = () => {
     const navigate = useNavigate();
 
     const [watchlist, setWatchlist] = useState([]);
+    const [activeList, setActiveList] = useState(1);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
@@ -34,12 +35,12 @@ const Watchlist = () => {
         { value: "change_asc", label: "Top Losers (%)" },
     ];
 
-    const fetchWatchlistData = async (isInitial = false) => {
+    const fetchWatchlistData = async (isInitial = false, listNum = activeList) => {
         try {
             if (isInitial) setLoading(true);
             setError(null);
 
-            const res = await getWatchlist();
+            const res = await getWatchlist(listNum);
             const data = Array.isArray(res.data) ? res.data : [];
             setWatchlist(data);
 
@@ -54,23 +55,22 @@ const Watchlist = () => {
 
     useEffect(() => {
         let isMounted = true;
-        fetchWatchlistData(true);
+        fetchWatchlistData(true, activeList);
 
-        // Silent polling every 4 seconds to sync live market prices
         const interval = setInterval(() => {
-            if (isMounted) fetchWatchlistData(false);
+            if (isMounted && !document.hidden) fetchWatchlistData(false, activeList);
         }, 15000);
 
         return () => {
             isMounted = false;
             clearInterval(interval);
         };
-    }, []);
+    }, [activeList]);
 
     const handleRemove = async (stockId, e) => {
         e.stopPropagation();
         try {
-            await removeFromWatchlist(stockId);
+            await removeFromWatchlist(stockId, activeList);
             setWatchlist((prev) => prev.filter((item) => String(item.stock_id) !== String(stockId)));
         } catch (err) {
             console.error("Failed to remove from watchlist:", err);
@@ -159,6 +159,19 @@ const Watchlist = () => {
                         >
                             + Browse All Stocks
                         </button>
+                    </div>
+
+                    <div className="pro-tabs" style={{ maxWidth: 580, marginBottom: 18 }}>
+                        {[1, 2, 3, 4, 5].map((num) => (
+                            <button
+                                key={num}
+                                type="button"
+                                className={`pro-tab ${activeList === num ? "active" : ""}`}
+                                onClick={() => setActiveList(num)}
+                            >
+                                Watchlist {num}
+                            </button>
+                        ))}
                     </div>
 
                     {/* Toolbar */}

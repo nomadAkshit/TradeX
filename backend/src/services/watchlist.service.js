@@ -1,8 +1,14 @@
 const pool = require("../config/database");
 const { importYahooStock, fetchLiveQuotesForStocks } = require("./livePriceEngine");
 
-// Add a stock to user's watchlist (by stockId or live yahooSymbol)
-const addToWatchlist = async (userId, stockId, yahooSymbol = null) => {
+const normalizeListNumber = (listNumber) => {
+    const n = Number(listNumber);
+    return Number.isInteger(n) && n >= 1 && n <= 5 ? n : 1;
+};
+
+// Add a stock to user's watchlist (1..5, by stockId or live yahooSymbol)
+const addToWatchlist = async (userId, stockId, yahooSymbol = null, listNumber = 1) => {
+    const listNum = normalizeListNumber(listNumber);
     let resolvedStockId = stockId;
 
     if (!resolvedStockId && yahooSymbol) {
@@ -21,13 +27,13 @@ const addToWatchlist = async (userId, stockId, yahooSymbol = null) => {
     }
 
     const query = `
-        INSERT INTO watchlists (user_id, stock_id)
-        VALUES ($1, $2)
-        ON CONFLICT (user_id, stock_id) DO NOTHING
-        RETURNING id, user_id, stock_id, created_at
+        INSERT INTO watchlists (user_id, stock_id, list_number)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (user_id, stock_id, list_number) DO NOTHING
+        RETURNING id, user_id, stock_id, list_number, created_at
     `;
 
-    const result = await pool.query(query, [userId, resolvedStockId]);
+    const result = await pool.query(query, [userId, resolvedStockId, listNum]);
 
     if (result.rows.length === 0) {
         throw new Error("STOCK_ALREADY_IN_WATCHLIST");
@@ -36,11 +42,15 @@ const addToWatchlist = async (userId, stockId, yahooSymbol = null) => {
     return result.rows[0];
 };
 
-// Get all stocks in user's watchlist
-const getWatchlist = async (userId) => {
+// Get all stocks in user's watchlist (optionally filtered by list_number 1..5)
+const getWatchlist = async (userId, listNumber = null) => {
+    const hasListFilter = listNumber !== null && listNumber !== undefined && listNumber !== "";
+    const listNum = hasListFilter ? normalizeListNumber(listNumber) : null;
+
     const query = `
         SELECT
             w.id AS watchlist_id,
+            w.list_number,
             s.id AS stock_id,
             s.symbol,
             s.company_name,
@@ -60,10 +70,11 @@ const getWatchlist = async (userId) => {
         LEFT JOIN market_prices mp
             ON s.id = mp.stock_id
         WHERE w.user_id = $1
+          ${listNum ? "AND w.list_number = $2" : ""}
         ORDER BY w.created_at DESC
     `;
 
-    const result = await pool.query(query, [userId]);
+    const result = await pool.query(query, listNum ? [userId, listNum] : [userId]);
     const rows = result.rows;
     if (rows.length === 0) return rows;
 
@@ -115,15 +126,18 @@ const getWatchlistStock = async (userId, stockId) => {
 };
 
 // Remove stock from user's watchlist
-const removeFromWatchlist = async (userId, stockId) => {
+const removeFromWatchlist = async (userId, stockId, listNumber = null) => {
+    const hasListFilter = listNumber !== null && listNumber !== undefined && listNumber !== "";
+    const listNum = hasListFilter ? normalizeListNumber(listNumber) : null;
     const query = `
         DELETE FROM watchlists
         WHERE user_id = $1
         AND stock_id = $2
+        ${listNum ? "AND list_number = $3" : ""}
         RETURNING id, stock_id
     `;
 
-    const result = await pool.query(query, [userId, stockId]);
+    const result = await pool.query(query, listNum ? [userId, stockId, listNum] : [userId, stockId]);
 
     return result.rows[0] || null;
 };

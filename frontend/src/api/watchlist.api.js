@@ -1,7 +1,9 @@
 import api from "./axios";
 
-export const getWatchlist = async () => {
-    const response = await api.get("/watchlist");
+export const getWatchlist = async (listNumber = null) => {
+    const response = await api.get("/watchlist", {
+        params: listNumber ? { list: listNumber } : {}
+    });
     return response.data;
 };
 
@@ -14,7 +16,9 @@ export const addToWatchlist = async (stockIdOrPayload) => {
     return response.data;
 };
 
-export const removeFromWatchlist = async (stockId) => {
-    const response = await api.delete(`/watchlist/${stockId}`);
+export const removeFromWatchlist = async (stockId, listNumber = null) => {
+    const response = await api.delete(`/watchlist/${stockId}`, {
+        params: listNumber ? { list: listNumber } : {}
+    });
     return response.data;
 };
