@@ -1,1036 +1,534 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 
-// Layout components
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
-
-// Reusable UI components
-import StatCard from "../components/StatCard";
 import LoadingSkeleton from "../components/LoadingSkeleton";
 import ErrorMessage from "../components/ErrorMessage";
 
-// API calls — each one fetches data for the LOGGED-IN user via the JWT cookie
 import { getAccount } from "../api/account.api";
 import { getPortfolio } from "../api/portfolio.api";
 import { getMarketPrices, getMarketNews } from "../api/market.api";
-import { getOrders, buyStock, sellStock, cancelOrder } from "../api/order.api";
+import { getOrders } from "../api/order.api";
 import { getTransactions } from "../api/transaction.api";
 import { getWatchlist } from "../api/watchlist.api";
-import { getDeskSymbols, removeDeskSymbol } from "../utils/tradeDeskStorage";
 
-const CARD_PALETTES = [
-    { bg: "rgba(6, 182, 212, 0.16)", color: "#22d3ee", border: "rgba(6, 182, 212, 0.35)" },
-    { bg: "rgba(16, 185, 129, 0.16)", color: "#34d399", border: "rgba(16, 185, 129, 0.35)" },
-    { bg: "rgba(245, 158, 11, 0.16)", color: "#fbbf24", border: "rgba(245, 158, 11, 0.35)" }
-];
+import "../index.css"; // put Dashboard.css in the same folder as this file
+
+const GREEN = "#2ED573";
+const RED = "#FF4D5E";
+
+const fmt = (n) =>
+    Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/* ---------- tiny helpers ---------- */
+const hashStr = (str) => {
+    let h = 7;
+    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+    return h;
+};
+const makeRand = (seed) => {
+    let s = seed || 1;
+    return () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
+};
+
+/* Decorative sparkline (no history API yet -> shape is generated from the symbol) */
+const Spark = ({ symbol, up }) => {
+    const rand = makeRand(hashStr(symbol));
+    let y = 14;
+    const pts = Array.from({ length: 12 }, (_, i) => {
+        y = Math.min(26, Math.max(4, y + (rand() - (up ? 0.62 : 0.38)) * 9));
+        return `${i * 6},${30 - y}`;
+    });
+    return (
+        <svg viewBox="0 0 66 30" className="tx-spark">
+            <polyline points={pts.join(" ")} fill="none" stroke={up ? GREEN : RED} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+    );
+};
+
+const Logo = ({ symbol, small }) => {
+    const hue = hashStr(symbol || "x") % 360;
+    return (
+        <div
+            className={`tx-logo ${small ? "small" : ""}`}
+            style={{ background: `linear-gradient(135deg, hsl(${hue} 70% 45%), hsl(${(hue + 50) % 360} 70% 30%))` }}
+        >
+            {(symbol || "?").slice(0, 2)}
+        </div>
+    );
+};
+
+/* Candlestick chart. TODO: replace genCandles() with your real OHLC history endpoint. */
+const genCandles = (seedKey, base, n = 60) => {
+    const rand = makeRand(hashStr(seedKey));
+    let p = base * 0.985;
+    const out = Array.from({ length: n }, () => {
+        const o = p;
+        const c = o + (rand() - 0.45) * base * 0.004;
+        const h = Math.max(o, c) + rand() * base * 0.002;
+        const l = Math.min(o, c) - rand() * base * 0.002;
+        p = c;
+        return { o, c, h, l, v: rand() };
+    });
+    const shift = base - out[out.length - 1].c;
+    return out.map((k) => ({ ...k, o: k.o + shift, c: k.c + shift, h: k.h + shift, l: k.l + shift }));
+};
+
+const CandleChart = ({ candles }) => {
+    const W = 800, H = 210, VH = 50;
+    const min = Math.min(...candles.map((k) => k.l));
+    const max = Math.max(...candles.map((k) => k.h));
+    const y = (v) => 8 + (1 - (v - min) / (max - min || 1)) * (H - 16);
+    const step = (W - 70) / candles.length;
+    return (
+        <svg viewBox={`0 0 ${W} ${H + VH}`} className="tx-chart-svg">
+            {[0, 1, 2, 3].map((i) => {
+                const gy = 8 + (i * (H - 16)) / 3;
+                const val = max - (i * (max - min)) / 3;
+                return (
+                    <g key={i}>
+                        <line x1="0" x2={W - 62} y1={gy} y2={gy} stroke="rgba(255,255,255,0.06)" />
+                        <text x={W - 56} y={gy + 4} fill="#9AA4B2" fontSize="11">{Math.round(val).toLocaleString("en-IN")}</text>
+                    </g>
+                );
+            })}
+            {candles.map((k, i) => {
+                const up = k.c >= k.o;
+                const col = up ? GREEN : RED;
+                const x = 6 + i * step;
+                return (
+                    <g key={i}>
+                        <line x1={x + step * 0.3} x2={x + step * 0.3} y1={y(k.h)} y2={y(k.l)} stroke={col} />
+                        <rect x={x} y={y(Math.max(k.o, k.c))} width={step * 0.6} height={Math.max(2, Math.abs(y(k.o) - y(k.c)))} fill={col} rx="1" />
+                        <rect x={x} y={H + VH - k.v * VH} width={step * 0.6} height={k.v * VH} fill={col} opacity="0.35" />
+                    </g>
+                );
+            })}
+        </svg>
+    );
+};
+
+const CardHead = ({ title, onAll }) => (
+    <div className="tx-card-head">
+        <h3>{title}</h3>
+        {onAll && (
+            <button className="tx-link" onClick={onAll}>View All →</button>
+        )}
+    </div>
+);
+
+const Pills = ({ items, value, onChange }) => (
+    <div className="tx-pills">
+        {items.map((t) => (
+            <button key={t} onClick={() => onChange(t)} className={`tx-pill ${value === t ? "active" : ""}`}>
+                {t}
+            </button>
+        ))}
+    </div>
+);
+
+const RANGES = ["1D", "1W", "1M", "3M", "1Y"];
+const CHART_TABS = ["NIFTY 50", "SENSEX", "BANKNIFTY", "RELIANCE"];
+const OVERVIEW_NAMES = ["NIFTY 50", "SENSEX", "BANKNIFTY", "FINNIFTY"];
+const norm = (s) => String(s || "").replace(/[\s^]/g, "").toUpperCase();
 
 const Dashboard = () => {
     const navigate = useNavigate();
 
-    // Real data state
     const [account, setAccount] = useState(null);
     const [holdings, setHoldings] = useState([]);
     const [marketPrices, setMarketPrices] = useState([]);
     const [orders, setOrders] = useState([]);
     const [transactions, setTransactions] = useState([]);
     const [watchlist, setWatchlist] = useState([]);
-
+    const [marketNews, setMarketNews] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    // Trade Desk interactive state
-    const [deskMode, setDeskMode] = useState("MANUAL"); // AUTO | MANUAL
-    const [balanceTab, setBalanceTab] = useState("BALANCE"); // BALANCE | EQUITY
-    const [armedStockId, setArmedStockId] = useState(null);
-    const [dismissedIds, setDismissedIds] = useState([]);
-    const [deskBusyId, setDeskBusyId] = useState(null);
-    const [deskNotice, setDeskNotice] = useState(null);
-    const [deskSearch, setDeskSearch] = useState("");
-    const [deskSymbols, setDeskSymbols] = useState(() => getDeskSymbols());
-    const [deskQtyMap, setDeskQtyMap] = useState({});
-    const [marketNews, setMarketNews] = useState([]);
-    const deskSliderRef = useRef(null);
-    const [liveTab, setLiveTab] = useState("HOLDINGS"); // HOLDINGS | PENDING
-    const [liveSearch, setLiveSearch] = useState("");
+    const [hideBalance, setHideBalance] = useState(false);
+    const [pfRange, setPfRange] = useState("1D");
+    const [chartRange, setChartRange] = useState("1D");
+    const [chartTab, setChartTab] = useState("NIFTY 50");
 
     const fetchDashboardData = async (isInitial = false) => {
         try {
             if (isInitial) setLoading(true);
             setError(null);
-
             if (isInitial) {
-                // Fetch all dashboard data in parallel on initial load — each call uses the JWT cookie
-                const [accountRes, portfolioRes, marketRes, ordersRes, transactionsRes, watchlistRes] =
-                    await Promise.all([
-                        getAccount(),
-                        getPortfolio(),
-                        getMarketPrices(),
-                        getOrders(),
-                        getTransactions(),
-                        getWatchlist().catch(() => ({ data: [] }))
-                    ]);
-
-                setAccount(accountRes.data);
-                setHoldings(Array.isArray(portfolioRes.data) ? portfolioRes.data : []);
-                setMarketPrices(Array.isArray(marketRes.data) ? marketRes.data : []);
-                setOrders(Array.isArray(ordersRes.data) ? ordersRes.data : []);
-                setTransactions(Array.isArray(transactionsRes.data) ? transactionsRes.data : []);
-                setWatchlist(Array.isArray(watchlistRes.data) ? watchlistRes.data : []);
-            } else {
-                // On 15s background refresh, only update live account, portfolio, and market quotes
-                const [accountRes, portfolioRes, marketRes] = await Promise.all([
+                const [a, p, m, o, t, w] = await Promise.all([
                     getAccount(),
                     getPortfolio(),
-                    getMarketPrices()
+                    getMarketPrices(),
+                    getOrders(),
+                    getTransactions(),
+                    getWatchlist().catch(() => ({ data: [] }))
                 ]);
-
-                setAccount(accountRes.data);
-                setHoldings(Array.isArray(portfolioRes.data) ? portfolioRes.data : []);
-                setMarketPrices(Array.isArray(marketRes.data) ? marketRes.data : []);
+                setAccount(a.data);
+                setHoldings(Array.isArray(p.data) ? p.data : []);
+                setMarketPrices(Array.isArray(m.data) ? m.data : []);
+                setOrders(Array.isArray(o.data) ? o.data : []);
+                setTransactions(Array.isArray(t.data) ? t.data : []);
+                setWatchlist(Array.isArray(w.data) ? w.data : []);
+            } else {
+                const [a, p, m] = await Promise.all([getAccount(), getPortfolio(), getMarketPrices()]);
+                setAccount(a.data);
+                setHoldings(Array.isArray(p.data) ? p.data : []);
+                setMarketPrices(Array.isArray(m.data) ? m.data : []);
             }
         } catch (err) {
             console.error("Dashboard fetch error:", err);
-            if (isInitial) {
-                setError(err.response?.data?.message || err.message || "Failed to load dashboard data");
-            }
+            if (isInitial) setError(err.response?.data?.message || err.message || "Failed to load dashboard data");
         } finally {
             if (isInitial) setLoading(false);
         }
     };
 
     useEffect(() => {
-        let isMounted = true;
-        setDeskSymbols(getDeskSymbols());
+        let mounted = true;
         fetchDashboardData(true);
         getMarketNews()
-            .then((res) => {
-                if (isMounted && Array.isArray(res?.data)) setMarketNews(res.data);
-            })
-            .catch(() => {});
-
-        const syncDeskFromStorage = () => setDeskSymbols(getDeskSymbols());
-        window.addEventListener("focus", syncDeskFromStorage);
-        window.addEventListener("storage", syncDeskFromStorage);
-
+            .then((res) => mounted && Array.isArray(res?.data) && setMarketNews(res.data))
+            .catch(() => { });
         const interval = setInterval(() => {
-            if (isMounted && !document.hidden) {
-                fetchDashboardData(false);
-            }
+            if (mounted && !document.hidden) fetchDashboardData(false);
         }, 15000);
-
         return () => {
-            isMounted = false;
+            mounted = false;
             clearInterval(interval);
-            window.removeEventListener("focus", syncDeskFromStorage);
-            window.removeEventListener("storage", syncDeskFromStorage);
         };
     }, []);
 
-    // --- Derived metrics (computed from real data) ---
-
-    // Build a quick lookup: stock_id -> last_price
-    const priceMap = {};
-    marketPrices.forEach((mp) => {
-        priceMap[mp.stock_id] = parseFloat(mp.last_price) || 0;
-    });
-
-    // Portfolio calculations
-    const totalInvested = holdings.reduce((sum, h) => {
-        return sum + (parseFloat(h.quantity) * parseFloat(h.average_buy_price));
-    }, 0);
-
-    const portfolioValue = holdings.reduce((sum, h) => {
-        const currentPrice = priceMap[h.stock_id] || parseFloat(h.average_buy_price);
-        return sum + (parseFloat(h.quantity) * currentPrice);
-    }, 0);
-
-    const totalPnL = portfolioValue - totalInvested;
-    const totalPnLPercent = totalInvested > 0 ? ((totalPnL / totalInvested) * 100).toFixed(2) : "0.00";
-
-    const balance = account ? parseFloat(account.balance) : 0;
-    const activePositions = holdings.length;
-
-    const isTotalPnLPositive = totalPnL >= 0;
-
-    // Top gainers / losers from real PostgreSQL market data
-    const stocksWithMetrics = marketPrices.map((mp) => ({
+    /* ---------- derived data ---------- */
+    const stocks = marketPrices.map((mp) => ({
         ...mp,
         last_price: parseFloat(mp.last_price) || 0,
         change: parseFloat(mp.change) || 0,
         change_percent: parseFloat(mp.change_percent) || 0
     }));
+    const byId = {};
+    stocks.forEach((s) => (byId[s.stock_id] = s));
 
-    const topGainers = [...stocksWithMetrics]
-        .sort((a, b) => b.change_percent - a.change_percent)
-        .slice(0, 5);
+    const totalInvested = holdings.reduce((sum, h) => sum + parseFloat(h.quantity) * parseFloat(h.average_buy_price), 0);
+    const portfolioValue = holdings.reduce((sum, h) => {
+        const cp = byId[h.stock_id]?.last_price || parseFloat(h.average_buy_price);
+        return sum + parseFloat(h.quantity) * cp;
+    }, 0);
+    const totalPnL = portfolioValue - totalInvested;
+    const pnlPct = totalInvested > 0 ? (totalPnL / totalInvested) * 100 : 0;
+    const pnlUp = totalPnL >= 0;
+    const balance = account ? parseFloat(account.balance) : 0;
+    const userName = account?.name || account?.full_name || account?.username || "Trader";
 
-    const topLosers = [...stocksWithMetrics]
-        .sort((a, b) => a.change_percent - b.change_percent)
-        .slice(0, 5);
+    const topGainers = [...stocks].sort((a, b) => b.change_percent - a.change_percent).slice(0, 3);
+    const topLosers = [...stocks].sort((a, b) => a.change_percent - b.change_percent).slice(0, 3);
 
-    // Recent orders (last 5)
+    const foundIdx = OVERVIEW_NAMES.map((n) => stocks.find((s) => norm(s.symbol) === norm(n))).filter(Boolean);
+    const overview = foundIdx.length >= 2 ? foundIdx : stocks.slice(0, 4);
+
+    const chartStock = stocks.find((s) => norm(s.symbol) === norm(chartTab));
+    const chartBase = chartStock?.last_price || { "NIFTY 50": 24873.4, SENSEX: 81755.79, BANKNIFTY: 56721.3, RELIANCE: 1356.2 }[chartTab];
+    const candles = useMemo(
+        () => genCandles(`${chartTab}-${chartRange}`, chartBase, 60),
+        [chartTab, chartRange, Math.round(chartBase)] // eslint-disable-line
+    );
+    const chartChange = candles[candles.length - 1].c - candles[0].o;
+    const chartUp = chartChange >= 0;
+
+    const watchPreview = watchlist.slice(0, 4).map((w) => ({ ...w, live: byId[w.stock_id] }));
     const recentOrders = orders.slice(0, 5);
-
-    // Recent transactions (last 5)
     const recentTransactions = transactions.slice(0, 5);
 
-    // Watchlist preview (first 5)
-    const watchlistPreview = watchlist.slice(0, 5);
+    // Portfolio curve (same 5-point approach as before)
+    const curve = useMemo(() => {
+        const net = balance + portfolioValue;
+        const pts = [1000000, 1000000 + totalPnL * 0.2, 1000000 + totalPnL * 0.55, 1000000 + totalPnL * 0.8, net];
+        const lo = Math.min(...pts) * 0.998;
+        const hi = Math.max(...pts) * 1.002;
+        const coords = pts.map((v, i) => [10 + (i / 4) * 300, 78 - ((v - lo) / (hi - lo || 1)) * 62]);
+        const line = coords.map(([x, y], i) => `${i ? "L" : "M"}${x},${y}`).join(" ");
+        return { line, area: `${line} L310,90 L10,90 Z`, last: coords[4] };
+    }, [balance, portfolioValue, totalPnL]);
 
-    // Build 3 Trade Desk cards strictly from:
-    // 1) Shares pinned from Stocks ("+ Desk"), 2) Open Holdings, 3) Recent Orders, 4) Watchlist
-    // (Or Quick Find search across all stocks when typing)
-    const cleanDeskTerm = deskSearch.trim().toLowerCase();
-    const deskPool = cleanDeskTerm
-        ? stocksWithMetrics.filter(
-            (s) =>
-                s.last_price > 0 &&
-                (s.symbol.toLowerCase().includes(cleanDeskTerm) ||
-                    (s.company_name || "").toLowerCase().includes(cleanDeskTerm))
-        )
-        : stocksWithMetrics
-            .filter(
-                (s) =>
-                    s.last_price > 0 &&
-                    !dismissedIds.includes(s.stock_id) &&
-                    deskSymbols.includes(String(s.symbol || "").toUpperCase())
-            )
-            .sort((a, b) => {
-                const aPinned = deskSymbols.includes(String(a.symbol || "").toUpperCase()) ? 1 : 0;
-                const bPinned = deskSymbols.includes(String(b.symbol || "").toUpperCase()) ? 1 : 0;
-                if (aPinned !== bPinned) return bPinned - aPinned;
-                return Math.abs(b.change_percent) - Math.abs(a.change_percent);
-            });
-
-    const deskSignals = deskPool.slice(0, 6).map((s, idx) => {
-        const confidence = Math.min(95, Math.max(66, Math.round(70 + Math.min(Math.abs(s.change_percent), 8) * 3)));
-        const entry = s.last_price;
-        const target = +(entry * 1.035).toFixed(2);
-        const stopLoss = +(entry * 0.975).toFixed(2);
-        const heldMatch = holdings.find((h) => Number(h.stock_id) === Number(s.stock_id));
-        const isPinned = deskSymbols.includes(String(s.symbol || "").toUpperCase());
-        return {
-            ...s,
-            confidence,
-            entry,
-            target,
-            stopLoss,
-            heldQty: heldMatch ? Number(heldMatch.quantity || 0) : 0,
-            isPinned,
-            palette: CARD_PALETTES[idx % CARD_PALETTES.length]
-        };
-    });
-
-    const pendingOrders = orders.filter((o) => String(o.status || "").toUpperCase() === "PENDING");
-
-    const filteredHoldings = [...holdings]
-        .sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0))
-        .filter((h) => {
-            const q = liveSearch.trim().toLowerCase();
-            if (!q) return true;
-            return (
-                (h.symbol || "").toLowerCase().includes(q) ||
-                (h.company_name || "").toLowerCase().includes(q)
-            );
-        });
-
-    const filteredPending = pendingOrders.filter((o) => {
-        const q = liveSearch.trim().toLowerCase();
-        if (!q) return true;
-        return (o.symbol || "").toLowerCase().includes(q);
-    });
-
-    const handleCancelPendingOrder = async (orderId) => {
-        setDeskBusyId(`ORD_${orderId}`);
-        setDeskNotice(null);
-        try {
-            await cancelOrder(orderId);
-            setDeskNotice({ type: "success", text: `Pending order #${orderId} cancelled and margin refunded.` });
-            fetchDashboardData(false);
-        } catch (err) {
-            setDeskNotice({ type: "error", text: err.response?.data?.message || "Failed to cancel order" });
-        } finally {
-            setDeskBusyId(null);
-        }
-    };
-
-    const handleDeskExecute = async (sig) => {
-        const qty = Math.max(1, Number(deskQtyMap[sig.stock_id] || 10));
-        setDeskBusyId(sig.stock_id);
-        setDeskNotice(null);
-        try {
-            await buyStock({
-                stockId: sig.stock_id,
-                quantity: qty,
-                productType: "DELIVERY",
-                orderMode: "BRACKET",
-                stopLossPrice: sig.stopLoss,
-                targetPrice: sig.target
-            });
-            setArmedStockId(null);
-            setDeskNotice({
-                type: "success",
-                text: `Bracket BUY executed: ${qty} ${sig.symbol} @ ₹${sig.entry.toFixed(2)} (SL ₹${sig.stopLoss} / TGT ₹${sig.target})`
-            });
-            fetchDashboardData(false);
-        } catch (err) {
-            setDeskNotice({
-                type: "error",
-                text: err.response?.data?.message || err.message || "Trade execution failed"
-            });
-        } finally {
-            setDeskBusyId(null);
-        }
-    };
-
-    const handleCloseHolding = async (holding) => {
-        const qty = Number(holding.quantity);
-        if (qty <= 0) return;
-        setDeskBusyId(holding.stock_id);
-        setDeskNotice(null);
-        try {
-            await sellStock({
-                stockId: holding.stock_id,
-                quantity: qty,
-                productType: "DELIVERY",
-                orderMode: "MARKET"
-            });
-            setDeskNotice({
-                type: "success",
-                text: `Closed ${qty} shares of ${holding.symbol} at live market price.`
-            });
-            fetchDashboardData(false);
-        } catch (err) {
-            setDeskNotice({
-                type: "error",
-                text: err.response?.data?.message || err.message || "Failed to close position"
-            });
-        } finally {
-            setDeskBusyId(null);
-        }
-    };
-
-    const handleCloseAllHoldings = async () => {
-        if (holdings.length === 0) return;
-        setDeskBusyId("ALL");
-        setDeskNotice(null);
-        try {
-            for (const h of holdings) {
-                if (Number(h.quantity) > 0) {
-                    await sellStock({
-                        stockId: h.stock_id,
-                        quantity: Number(h.quantity),
-                        productType: "DELIVERY",
-                        orderMode: "MARKET"
-                    });
-                }
-            }
-            setDeskNotice({ type: "success", text: "All open holdings squared off at market price." });
-            fetchDashboardData(false);
-        } catch (err) {
-            setDeskNotice({ type: "error", text: err.response?.data?.message || "Failed to close all positions" });
-        } finally {
-            setDeskBusyId(null);
-        }
-    };
-
-    // --- Loading state ---
-    if (loading) {
+    /* ---------- states ---------- */
+    if (loading || error) {
         return (
             <div className="dashboard-layout">
                 <Sidebar />
                 <main className="dashboard-main">
                     <Navbar />
                     <section className="dashboard-content">
-                        <LoadingSkeleton rows={6} cols={4} />
+                        {loading ? <LoadingSkeleton rows={6} cols={4} /> : <ErrorMessage message={error} />}
                     </section>
                 </main>
             </div>
         );
     }
 
-    // --- Error state ---
-    if (error) {
-        return (
-            <div className="dashboard-layout">
-                <Sidebar />
-                <main className="dashboard-main">
-                    <Navbar />
-                    <section className="dashboard-content">
-                        <ErrorMessage message={error} />
-                    </section>
-                </main>
-            </div>
-        );
-    }
+    const pfColor = pnlUp ? GREEN : RED;
 
     return (
         <div className="dashboard-layout">
             <Sidebar />
-
             <main className="dashboard-main">
                 <Navbar />
 
-                <section className="dashboard-content">
-                    {/* Header */}
-                    <div className="page-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 15 }}>
-                        <div>
-                            <h1>Trading Dashboard</h1>
-                            <p>Your account overview, portfolio tracking and recent activity.</p>
+                <section className="dashboard-content tx-root">
+                    <div className="tx-top">
+                        {/* ============ LEFT: hero + chart ============ */}
+                        <div className="tx-col">
+                            <div className="tx-glass tx-hero">
+                                <div className="tx-hero-glow" />
+                                <img
+                                    src="/assets/bull.png"
+                                    alt=""
+                                    className="tx-hero-img"
+                                    onError={(e) => (e.currentTarget.style.display = "none")}
+                                />
+                                <div className="tx-hero-body">
+                                    <span className="tx-welcome">Welcome back, {userName} 👋</span>
+                                    <h1 className="tx-title">
+                                        Trade Smarter.
+                                        <br />
+                                        <span className="tx-grad">Grow Bigger.</span>
+                                    </h1>
+                                    <p className="tx-sub">
+                                        Advanced trading tools. Real-time insights.
+                                        <br />
+                                        Built for every trader.
+                                    </p>
+                                    <div className="tx-hero-actions">
+                                        <button className="tx-btn-primary" onClick={() => navigate("/stocks")}>
+                                            Start Trading →
+                                        </button>
+                                        <button className="tx-demo">
+                                            <span className="tx-demo-icon">▶</span>
+                                            Watch Demo
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="tx-glass">
+                                <div className="tx-chart-head">
+                                    <div className="tx-tabs">
+                                        {CHART_TABS.map((t) => (
+                                            <button
+                                                key={t}
+                                                onClick={() => setChartTab(t)}
+                                                className={`tx-tab ${chartTab === t ? "active" : ""}`}
+                                            >
+                                                {t}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <Pills items={RANGES} value={chartRange} onChange={setChartRange} />
+                                </div>
+                                <div className="tx-price-row">
+                                    <span className="tx-price">{fmt(chartBase)}</span>
+                                    <span className={`tx-change ${chartUp ? "tx-up" : "tx-down"}`}>
+                                        {chartUp ? "▲ +" : "▼ "}
+                                        {fmt(chartChange)} ({chartUp ? "+" : ""}
+                                        {((chartChange / candles[0].o) * 100).toFixed(2)}%)
+                                    </span>
+                                </div>
+                                <CandleChart candles={candles} />
+                            </div>
                         </div>
-                        <div style={{ display: "flex", gap: 10 }}>
-                            <button
-                                className="empty-state-btn"
-                                style={{ background: "#16a34a" }}
-                                onClick={() => navigate("/stocks")}
-                            >
-                                + Trade Stocks
-                            </button>
-                            <button
-                                className="back-button"
-                                style={{ margin: 0 }}
-                                onClick={() => navigate("/portfolio")}
-                            >
-                                View Portfolio →
-                            </button>
+
+                        {/* ============ RIGHT: portfolio, quick actions, watchlist ============ */}
+                        <div className="tx-col">
+                            <div className="tx-glass">
+                                <div className="tx-pf-head">
+                                    <span>Portfolio Value</span>
+                                    <div className="tx-pf-tools">
+                                        <button className="tx-deposit" onClick={() => navigate("/wallet")}>Deposit</button>
+                                        <button className="tx-icon-btn" onClick={() => setHideBalance((v) => !v)} title="Show / hide balance">
+                                            {hideBalance ? "🙈" : "👁"}
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="tx-pf-value">{hideBalance ? "₹ ••••••" : `₹${fmt(portfolioValue)}`}</div>
+                                <div className={`tx-pf-change ${pnlUp ? "tx-up" : "tx-down"}`}>
+                                    {pnlUp ? "▲ +" : "▼ -"}
+                                    {pnlPct.toFixed(2)}% ({pnlUp ? "+" : "-"}₹{fmt(Math.abs(totalPnL))})
+                                </div>
+                                <svg viewBox="0 0 320 96" className="tx-pf-svg">
+                                    <defs>
+                                        <linearGradient id="pfArea" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="0%" stopColor={pfColor} stopOpacity="0.35" />
+                                            <stop offset="100%" stopColor={pfColor} stopOpacity="0" />
+                                        </linearGradient>
+                                    </defs>
+                                    <path d={curve.area} fill="url(#pfArea)" />
+                                    <path d={curve.line} fill="none" stroke={pfColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                                    <circle cx={curve.last[0]} cy={curve.last[1]} r="4.5" fill={pfColor} />
+                                </svg>
+                                <div style={{ marginTop: 8 }}>
+                                    <Pills items={RANGES} value={pfRange} onChange={setPfRange} />
+                                </div>
+                                <div className="tx-pf-foot">
+                                    <div>Cash <strong>{hideBalance ? "••••" : `₹${fmt(balance)}`}</strong></div>
+                                    <div>Invested <strong>{hideBalance ? "••••" : `₹${fmt(totalInvested)}`}</strong></div>
+                                </div>
+                            </div>
+
+                            <div className="tx-quick">
+                                {[
+                                    { label: "Buy", icon: "↑", tone: "buy", to: "/stocks" },
+                                    { label: "Sell", icon: "↓", tone: "sell", to: "/portfolio" },
+                                    { label: "Add to Watchlist", icon: "☆", tone: "", to: "/watchlist" },
+                                    { label: "Explore Stocks", icon: "⌕", tone: "", to: "/stocks" }
+                                ].map((a) => (
+                                    <button key={a.label} className="tx-glass tx-quick-btn" onClick={() => navigate(a.to)}>
+                                        <span className={`tx-quick-icon ${a.tone}`}>{a.icon}</span>
+                                        {a.label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            <div className="tx-glass tx-col-grow">
+                                <CardHead title="Watchlist" onAll={() => navigate("/watchlist")} />
+                                {watchPreview.length === 0 ? (
+                                    <p className="tx-empty">
+                                        No stocks yet.{" "}
+                                        <button className="tx-link tx-link-blue" onClick={() => navigate("/stocks")}>Browse stocks →</button>
+                                    </p>
+                                ) : (
+                                    <div className="tx-list">
+                                        {watchPreview.map((w) => {
+                                            const price = w.live?.last_price || parseFloat(w.last_price || 0);
+                                            const pct = w.live?.change_percent || 0;
+                                            const up = pct >= 0;
+                                            return (
+                                                <div key={w.stock_id} className="tx-row" onClick={() => navigate(`/stocks/${w.stock_id}`)}>
+                                                    <Logo symbol={w.symbol} />
+                                                    <div className="tx-row-info">
+                                                        <div className="tx-sym">{w.symbol}</div>
+                                                        <div className="tx-company">{w.company_name}</div>
+                                                    </div>
+                                                    <Spark symbol={w.symbol} up={up} />
+                                                    <div className="tx-row-price">
+                                                        <b>₹{fmt(price)}</b>
+                                                        <span className={up ? "tx-up" : "tx-down"}>{up ? "▲ +" : "▼ "}{pct.toFixed(2)}%</span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
 
-                    {/* Top Account + Trade Desk Split (Reference Layout) */}
-                    <div className="dashboard-desk-grid">
-                        {/* Left: Account Card with Balance + Sparkline */}
-                        <div className="dashboard-panel account-hero-card" style={{ marginTop: 0 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                                    <h3 style={{ margin: 0, fontSize: 18 }}>Account</h3>
-                                    <button
-                                        type="button"
-                                        className="btn-multicolor-sm"
-                                        onClick={() => navigate("/wallet")}
-                                    >
-                                        Deposit
-                                    </button>
-                                </div>
-                                <button
-                                    type="button"
-                                    className="back-button"
-                                    style={{ margin: 0, padding: "5px 9px", fontSize: 12 }}
-                                    onClick={() => navigate("/portfolio")}
-                                    title="Open Full Portfolio"
-                                >
-                                    ↗
-                                </button>
-                            </div>
-
-                            <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginBottom: 4 }}>
-                                {balanceTab === "BALANCE" ? "My Cash Balance" : "Total Net Equity"}
-                            </div>
-                            <div className="mono-num" style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>
-                                ₹{(balanceTab === "BALANCE" ? balance : balance + portfolioValue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </div>
-                            <div style={{ fontSize: 13, fontWeight: 600, color: isTotalPnLPositive ? "#22c55e" : "#ef4444", marginTop: 4 }}>
-                                {isTotalPnLPositive ? "+" : "-"}₹{Math.abs(totalPnL).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({isTotalPnLPositive ? "+" : ""}{totalPnLPercent}%)
-                            </div>
-
-                            {(() => {
-                                const netEquity = balance + portfolioValue;
-                                const pts = [
-                                    1000000,
-                                    1000000 + totalPnL * 0.2,
-                                    1000000 + totalPnL * 0.55,
-                                    1000000 + totalPnL * 0.8,
-                                    netEquity
-                                ];
-                                const minV = Math.min(...pts) * 0.998;
-                                const maxV = Math.max(...pts) * 1.002;
-                                const rng = maxV - minV || 1;
-                                const coords = pts.map((v, idx) => ({
-                                    x: 10 + (idx / (pts.length - 1)) * 300,
-                                    y: 82 - ((v - minV) / rng) * 66
-                                }));
-                                const pathD = coords.map((c, i) => `${i === 0 ? "M" : "L"} ${c.x} ${c.y}`).join(" ");
-                                const lastPt = coords[coords.length - 1];
-                                return (
-                                    <svg viewBox="0 0 320 98" style={{ width: "100%", height: 98, marginTop: 14 }}>
-                                        <defs>
-                                            <linearGradient id="acctCurve" x1="0" y1="0" x2="1" y2="0">
-                                                <stop offset="0%" stopColor="#06b6d4" />
-                                                <stop offset="50%" stopColor="#3b82f6" />
-                                                <stop offset="100%" stopColor="#10b981" />
-                                            </linearGradient>
-                                        </defs>
-                                        <line x1="10" y1="24" x2="310" y2="24" stroke="rgba(255,255,255,0.06)" strokeDasharray="3 4" />
-                                        <line x1="10" y1="54" x2="310" y2="54" stroke="rgba(255,255,255,0.06)" strokeDasharray="3 4" />
-                                        <line x1="10" y1="84" x2="310" y2="84" stroke="rgba(255,255,255,0.06)" strokeDasharray="3 4" />
-                                        <path d={pathD} fill="none" stroke="url(#acctCurve)" strokeWidth="2.8" strokeLinecap="round" />
-                                        <circle cx={lastPt.x} cy={lastPt.y} r="4.5" fill={isTotalPnLPositive ? "#10b981" : "#ef4444"} />
-                                    </svg>
-                                );
-                            })()}
-
-                            <div className="desk-pill-switch" style={{ marginTop: 12 }}>
-                                <button
-                                    type="button"
-                                    className={balanceTab === "BALANCE" ? "active" : ""}
-                                    onClick={() => setBalanceTab("BALANCE")}
-                                >
-                                    My Balance
-                                </button>
-                                <button
-                                    type="button"
-                                    className={balanceTab === "EQUITY" ? "active" : ""}
-                                    onClick={() => setBalanceTab("EQUITY")}
-                                >
-                                    Net Equity
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Right: Trade Desk (Automatic / Manual Mode + 3 Live Signal Cards) */}
-                        <div className="dashboard-panel trade-desk-panel" style={{ marginTop: 0 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-                                    <h3 style={{ margin: 0, fontSize: 18 }}>Trade Desk</h3>
-                                    <div className="desk-mode-pills">
-                                        <button
-                                            type="button"
-                                            className={deskMode === "AUTO" ? "active" : ""}
-                                            onClick={() => {
-                                                setDeskMode("AUTO");
-                                                if (deskSignals[0]) setArmedStockId(deskSignals[0].stock_id);
-                                            }}
-                                        >
-                                            ✦ Automatic
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className={deskMode === "MANUAL" ? "active" : ""}
-                                            onClick={() => setDeskMode("MANUAL")}
-                                        >
-                                            Manual Mode
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                                    <input
-                                        type="text"
-                                        placeholder="Quick find stock (e.g. TCS)..."
-                                        value={deskSearch}
-                                        onChange={(e) => setDeskSearch(e.target.value)}
-                                        style={{
-                                            padding: "6px 12px",
-                                            borderRadius: 999,
-                                            fontSize: 12.5,
-                                            background: "var(--bg-input)",
-                                            color: "var(--text-primary)",
-                                            border: "1px solid var(--border-medium)",
-                                            width: 195
-                                        }}
-                                    />
-                                    {dismissedIds.length > 0 && (
-                                        <button
-                                            type="button"
-                                            className="back-button"
-                                            style={{ margin: 0, fontSize: 12 }}
-                                            onClick={() => setDismissedIds([])}
-                                        >
-                                            ↻ Reset Picks
-                                        </button>
-                                    )}
-                                    <div style={{ display: "inline-flex", gap: 4 }}>
-                                        <button
-                                            type="button"
-                                            className="back-button"
-                                            style={{ margin: 0, padding: "5px 10px", fontSize: 13 }}
-                                            onClick={() => deskSliderRef.current?.scrollBy({ left: -320, behavior: "smooth" })}
-                                            title="Previous cards"
-                                        >
-                                            ‹
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="back-button"
-                                            style={{ margin: 0, padding: "5px 10px", fontSize: 13 }}
-                                            onClick={() => deskSliderRef.current?.scrollBy({ left: 320, behavior: "smooth" })}
-                                            title="Next cards"
-                                        >
-                                            ›
-                                        </button>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        className="back-button"
-                                        style={{ margin: 0, fontSize: 12 }}
-                                        onClick={() => navigate("/stocks")}
-                                    >
-                                        All Stocks →
-                                    </button>
-                                </div>
-                            </div>
-
-                            {deskMode === "AUTO" && (
-                                <div className="auto-desk-banner">
-                                    <span>
-                                        ✦ <strong>Automatic Desk Armed:</strong> Top-confidence signal auto-selected with 3.5% Target &amp; 2.5% Stop-Loss Bracket.
-                                    </span>
-                                    {deskSignals[0] && (
-                                        <button
-                                            type="button"
-                                            className="btn-multicolor-sm"
-                                            disabled={deskBusyId !== null}
-                                            onClick={() => handleDeskExecute(deskSignals[0])}
-                                        >
-                                            {deskBusyId === deskSignals[0].stock_id ? "Executing..." : `Auto-Execute ${deskSignals[0].symbol}`}
-                                        </button>
-                                    )}
-                                </div>
-                            )}
-
-                            {deskNotice && (
-                                <div
-                                    style={{
-                                        marginBottom: 12,
-                                        padding: "8px 12px",
-                                        borderRadius: 8,
-                                        fontSize: 12.5,
-                                        background: deskNotice.type === "success" ? "rgba(34,197,94,0.14)" : "rgba(239,68,68,0.14)",
-                                        color: deskNotice.type === "success" ? "#4ade80" : "#f87171"
-                                    }}
-                                >
-                                    {deskNotice.text}
-                                </div>
-                            )}
-
-                            {deskSignals.length === 0 ? (
-                                <div style={{ padding: "24px 16px", textAlign: "center", borderRadius: 12, border: "1px dashed rgba(212,175,55,0.28)", background: "rgba(255,255,255,0.02)" }}>
-                                    <p style={{ color: "var(--text-secondary)", fontSize: 13.5, marginBottom: 12 }}>
-                                        {cleanDeskTerm
-                                            ? `No stocks matched "${deskSearch}".`
-                                            : "No shares pinned to your Trade Desk yet. Pin shares you plan to trade from the Stocks page!"}
-                                    </p>
-                                    <button
-                                        type="button"
-                                        className="btn-multicolor-sm"
-                                        style={{ padding: "8px 16px", fontSize: 13 }}
-                                        onClick={() => navigate("/stocks")}
-                                    >
-                                        ⚡ Pick Shares from Stocks →
-                                    </button>
-                                </div>
-                            ) : (
-                            <div className="trade-desk-cards" ref={deskSliderRef}>
-                                {deskSignals.map((sig) => {
-                                    const isArmed = armedStockId === sig.stock_id;
-                                    const isBusy = deskBusyId === sig.stock_id;
-                                    const selectedQty = deskQtyMap[sig.stock_id] || 10;
+                    {/* ============ BOTTOM ROW ============ */}
+                    <div className="tx-bottom">
+                        <div className="tx-glass">
+                            <CardHead title="Market Overview" onAll={() => navigate("/stocks")} />
+                            <div className="tx-overview">
+                                {overview.map((s) => {
+                                    const up = s.change_percent >= 0;
                                     return (
-                                        <div
-                                            key={sig.stock_id}
-                                            className={`trade-desk-card ${isArmed ? "is-armed" : ""}`}
-                                        >
-                                            <div className="trade-desk-card-head">
-                                                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                                                    <div
-                                                        className="desk-symbol-badge"
-                                                        style={{ background: sig.palette.bg, color: sig.palette.color, border: `1px solid ${sig.palette.border}` }}
-                                                    >
-                                                        {sig.symbol.slice(0, 2)}
-                                                    </div>
-                                                    <div>
-                                                        <div
-                                                            style={{ fontWeight: 700, fontSize: 14, cursor: "pointer" }}
-                                                            onClick={() => navigate(`/stocks/${sig.stock_id}`)}
-                                                        >
-                                                            {sig.symbol} {sig.isPinned && <span style={{ color: "#d4af37", fontSize: 11 }}>★</span>}
-                                                        </div>
-                                                        <div style={{ fontSize: 11, color: "var(--text-secondary)", maxWidth: 115, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                                            {sig.heldQty > 0 ? `Held: ${sig.heldQty} sh` : sig.company_name}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        if (sig.isPinned) {
-                                                            setDeskSymbols(removeDeskSymbol(sig.symbol));
-                                                        } else {
-                                                            setDismissedIds((prev) => [...prev, sig.stock_id]);
-                                                        }
-                                                    }}
-                                                    style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 13 }}
-                                                    title="Remove from Trade Desk"
-                                                >
-                                                    ✕
-                                                </button>
-                                            </div>
-
-                                            <div className="trade-desk-metrics">
-                                                <div>
-                                                    <span>Confidence</span>
-                                                    <span className="confidence-pill">{sig.confidence}%</span>
-                                                </div>
-                                                <div>
-                                                    <span>Target</span>
-                                                    <strong className="mono-num">₹{sig.target.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
-                                                </div>
-                                                <div>
-                                                    <span>Entry</span>
-                                                    <strong className="mono-num">₹{sig.entry.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
-                                                </div>
-                                                <div>
-                                                    <span>Stop Loss</span>
-                                                    <strong className="mono-num">₹{sig.stopLoss.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
-                                                </div>
-                                                <div>
-                                                    <span>Qty</span>
-                                                    <div style={{ display: "flex", gap: 4 }}>
-                                                        {[10, 25, 50].map((q) => (
-                                                            <button
-                                                                key={q}
-                                                                type="button"
-                                                                onClick={() => setDeskQtyMap((prev) => ({ ...prev, [sig.stock_id]: q }))}
-                                                                style={{
-                                                                    padding: "2px 7px",
-                                                                    fontSize: 11,
-                                                                    borderRadius: 5,
-                                                                    cursor: "pointer",
-                                                                    border: selectedQty === q ? "1px solid #d4af37" : "1px solid var(--border-subtle)",
-                                                                    background: selectedQty === q ? "rgba(212,175,55,0.16)" : "transparent",
-                                                                    color: selectedQty === q ? "#e5c158" : "var(--text-secondary)"
-                                                                }}
-                                                            >
-                                                                {q}
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {isArmed ? (
-                                                <div style={{ display: "flex", gap: 8 }}>
-                                                    <button
-                                                        type="button"
-                                                        className="btn-multicolor desk-card-btn"
-                                                        style={{ flex: 1 }}
-                                                        disabled={isBusy}
-                                                        onClick={() => handleDeskExecute(sig)}
-                                                    >
-                                                        {isBusy ? "Executing..." : `Confirm ${selectedQty} ${sig.symbol}?`}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="desk-approve-btn"
-                                                        style={{ padding: "8px 12px", borderRadius: 10, fontSize: 12.5, fontWeight: 600 }}
-                                                        disabled={isBusy}
-                                                        onClick={() => setArmedStockId(null)}
-                                                        title="Cancel armed trade"
-                                                    >
-                                                        Cancel
-                                                    </button>
-                                                </div>
-                                            ) : (
-                                                <button
-                                                    type="button"
-                                                    className="desk-approve-btn desk-card-btn"
-                                                    onClick={() => setArmedStockId(sig.stock_id)}
-                                                >
-                                                    Approve ({selectedQty})
-                                                </button>
-                                            )}
+                                        <div key={s.stock_id}>
+                                            <div className="tx-overview-name">{s.symbol}</div>
+                                            <div className="tx-overview-val">{fmt(s.last_price)}</div>
+                                            <div className={`tx-overview-chg ${up ? "tx-up" : "tx-down"}`}>{up ? "▲ +" : "▼ "}{s.change_percent.toFixed(2)}%</div>
                                         </div>
                                     );
                                 })}
                             </div>
+                        </div>
+
+                        {[
+                            { title: "Top Gainers", list: topGainers },
+                            { title: "Top Losers", list: topLosers }
+                        ].map(({ title, list }) => (
+                            <div key={title} className="tx-glass">
+                                <CardHead title={title} onAll={() => navigate("/stocks")} />
+                                {list.length === 0 ? (
+                                    <p className="tx-empty">No market data available</p>
+                                ) : (
+                                    <div className="tx-list tx-list-tight">
+                                        {list.map((s) => {
+                                            const up = s.change_percent >= 0;
+                                            return (
+                                                <div key={s.stock_id} className="tx-row" onClick={() => navigate(`/stocks/${s.stock_id}`)}>
+                                                    <Logo symbol={s.symbol} small />
+                                                    <span className="tx-sym tx-sym-grow">{s.symbol}</span>
+                                                    <span className={`tx-pct ${up ? "tx-up" : "tx-down"}`}>{up ? "+" : ""}{s.change_percent.toFixed(2)}%</span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* ============ ORDERS + TRANSACTIONS ============ */}
+                    <div className="tx-two">
+                        <div className="tx-glass">
+                            <CardHead title="Recent Orders" onAll={() => navigate("/orders")} />
+                            {recentOrders.length === 0 ? (
+                                <p className="tx-empty">
+                                    No orders yet.{" "}
+                                    <button className="tx-link tx-link-blue" onClick={() => navigate("/stocks")}>Start trading →</button>
+                                </p>
+                            ) : (
+                                <table className="tx-table">
+                                    <thead>
+                                        <tr><th>Symbol</th><th>Type</th><th>Qty</th><th>Price</th><th className="r">Status</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {recentOrders.map((o) => (
+                                            <tr key={o.order_id}>
+                                                <td className="tx-sym">{o.symbol}</td>
+                                                <td className={String(o.order_type).toLowerCase() === "buy" ? "tx-up" : "tx-down"}>{o.order_type}</td>
+                                                <td>{o.quantity}</td>
+                                                <td>₹{fmt(o.order_price)}</td>
+                                                <td className="r tx-status">{o.status}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
                             )}
                         </div>
-                    </div>
 
-                    {/* Top Stats Grid */}
-                    <div className="stats-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", marginTop: 22 }}>
-                        <StatCard
-                            title="Account Balance"
-                            value={`₹${balance.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}
-                            subtext="Virtual Funds Available"
-                            badge="Active"
-                            icon="💼"
-                        />
-
-                        <StatCard
-                            title="Portfolio Value"
-                            value={`₹${portfolioValue.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}
-                            subtext={`${activePositions} Active Position${activePositions !== 1 ? "s" : ""}`}
-                            trend={isTotalPnLPositive ? "up" : "down"}
-                            trendValue={`${isTotalPnLPositive ? "+" : ""}${totalPnLPercent}%`}
-                            icon="📈"
-                        />
-
-                        <StatCard
-                            title="Total Invested"
-                            value={`₹${totalInvested.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}
-                            subtext="Capital Deployed"
-                            icon="🪙"
-                        />
-
-                        <StatCard
-                            title="Total Profit / Loss"
-                            value={`${isTotalPnLPositive ? "+" : ""}₹${totalPnL.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}
-                            subtext="Unrealized return"
-                            trend={isTotalPnLPositive ? "up" : "down"}
-                            trendValue={`${isTotalPnLPositive ? "+" : ""}${totalPnLPercent}%`}
-                            icon="📊"
-                        />
-
-                        <StatCard
-                            title="Total Orders"
-                            value={orders.length}
-                            subtext={`${orders.filter(o => o.status === "completed" || o.status === "COMPLETED").length} completed`}
-                            icon="⚡"
-                        />
-                    </div>
-
-                    {/* Market Overview & Watchlist Preview */}
-                    <div className="dashboard-grid-split">
-                        {/* Top Gainers Today */}
-                        <div className="dashboard-panel" style={{ marginTop: 0 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
-                                <span style={{ fontSize: 18 }}>🔥</span>
-                                <h3 style={{ margin: 0, fontSize: 16 }}>Top Gainers Today</h3>
-                            </div>
-                            <div className="movers-list">
-                                {topGainers.length === 0 ? (
-                                    <p style={{ color: "#64748b", fontSize: 13 }}>No market data available</p>
-                                ) : (
-                                    topGainers.map((stock) => {
-                                        const isGainerPos = stock.change >= 0;
+                        <div className="tx-glass">
+                            <CardHead title="Recent Transactions" onAll={() => navigate("/transactions")} />
+                            {recentTransactions.length === 0 ? (
+                                <p className="tx-empty">No transactions yet. Place your first trade to see activity here.</p>
+                            ) : (
+                                <div>
+                                    {recentTransactions.map((tx) => {
+                                        const t = String(tx.transaction_type || "").toLowerCase();
+                                        const credit = t.includes("sell") || t.includes("credit") || t.includes("deposit");
                                         return (
-                                            <div
-                                                key={stock.stock_id}
-                                                className="mover-item"
-                                                onClick={() => navigate(`/stocks/${stock.stock_id}`)}
-                                            >
-                                                <div className="mover-info">
-                                                    <span className="mover-symbol">{stock.symbol}</span>
-                                                    <span className="mover-company">{stock.company_name}</span>
+                                            <div key={tx.transaction_id} className="tx-tx-row">
+                                                <div>
+                                                    <div className="tx-tx-type">{tx.transaction_type}</div>
+                                                    <div className="tx-tx-desc">{tx.description}</div>
                                                 </div>
-                                                <div className="mover-pricing">
-                                                    <span className="mover-price">₹{stock.last_price.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</span>
-                                                    <span className={`trend-pill ${isGainerPos ? "trend-up" : "trend-down"}`}>
-                                                        {isGainerPos ? "▲ +" : "▼ "}{stock.change_percent.toFixed(2)}%
-                                                    </span>
+                                                <div className={`tx-tx-amt ${credit ? "tx-up" : "tx-down"}`}>
+                                                    {credit ? "+" : "-"}₹{fmt(tx.amount)}
                                                 </div>
                                             </div>
                                         );
-                                    })
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Watchlist Preview */}
-                        <div className="dashboard-panel" style={{ marginTop: 0 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-                                <div>
-                                    <h3 style={{ margin: 0, fontSize: 16 }}>Watchlist Preview</h3>
-                                    <p style={{ color: "#64748b", fontSize: 12, marginTop: 4 }}>Your saved stocks</p>
-                                </div>
-                                <button
-                                    onClick={() => navigate("/watchlist")}
-                                    style={{ background: "transparent", border: "none", color: "#3b82f6", fontSize: 13, cursor: "pointer" }}
-                                >
-                                    Full Watchlist →
-                                </button>
-                            </div>
-
-                            {watchlistPreview.length === 0 ? (
-                                <p style={{ color: "#64748b", fontSize: 13 }}>
-                                    No stocks in watchlist yet.{" "}
-                                    <span
-                                        style={{ color: "#3b82f6", cursor: "pointer" }}
-                                        onClick={() => navigate("/stocks")}
-                                    >
-                                        Browse stocks →
-                                    </span>
-                                </p>
-                            ) : (
-                                <div className="market-table-wrapper">
-                                    <table className="market-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Symbol</th>
-                                                <th>Price</th>
-                                                <th>Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {watchlistPreview.map((item) => (
-                                                <tr key={item.stock_id}>
-                                                    <td>
-                                                        <strong>{item.symbol}</strong>
-                                                        <div style={{ fontSize: 11, color: "#64748b" }}>{item.company_name}</div>
-                                                    </td>
-                                                    <td>₹{parseFloat(item.last_price || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
-                                                    <td>
-                                                        <button
-                                                            className="back-button"
-                                                            style={{ margin: 0, padding: "4px 10px", fontSize: 12 }}
-                                                            onClick={() => navigate(`/stocks/${item.stock_id}`)}
-                                                        >
-                                                            Trade
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
+                                    })}
                                 </div>
                             )}
                         </div>
                     </div>
 
-                    {/* Recent Orders & Recent Transactions */}
-                    <div className="dashboard-grid-split">
-                        {/* Recent Orders */}
-                        <div className="dashboard-panel" style={{ marginTop: 0 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                                <div>
-                                    <h3 style={{ margin: 0, fontSize: 16 }}>Recent Orders</h3>
-                                    <p style={{ color: "#64748b", fontSize: 12, marginTop: 4 }}>Your latest trade orders</p>
-                                </div>
-                                <button
-                                    onClick={() => navigate("/orders")}
-                                    style={{ background: "transparent", border: "none", color: "#3b82f6", fontSize: 13, cursor: "pointer" }}
-                                >
-                                    All Orders →
-                                </button>
-                            </div>
-
-                            {recentOrders.length === 0 ? (
-                                <p style={{ color: "#64748b", fontSize: 13 }}>
-                                    No orders placed yet.{" "}
-                                    <span
-                                        style={{ color: "#3b82f6", cursor: "pointer" }}
-                                        onClick={() => navigate("/stocks")}
-                                    >
-                                        Start trading →
-                                    </span>
-                                </p>
-                            ) : (
-                                <div className="activity-table-wrapper">
-                                    <table className="activity-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Symbol</th>
-                                                <th>Type</th>
-                                                <th>Qty</th>
-                                                <th>Price</th>
-                                                <th>Status</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {recentOrders.map((ord) => (
-                                                <tr key={ord.order_id}>
-                                                    <td><strong>{ord.symbol}</strong></td>
-                                                    <td>
-                                                        <span className={`transaction-type ${ord.order_type?.toLowerCase()}`}>
-                                                            {ord.order_type}
-                                                        </span>
-                                                    </td>
-                                                    <td>{ord.quantity}</td>
-                                                    <td>₹{parseFloat(ord.order_price).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
-                                                    <td>
-                                                        <span className={`status-pill status-${ord.status?.toLowerCase()}`}>
-                                                            {ord.status}
-                                                        </span>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Recent Transactions */}
-                        <div className="dashboard-panel" style={{ marginTop: 0 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                                <div>
-                                    <h3 style={{ margin: 0, fontSize: 16 }}>Recent Transactions</h3>
-                                    <p style={{ color: "#64748b", fontSize: 12, marginTop: 4 }}>Account cashflows and executions</p>
-                                </div>
-                                <button
-                                    onClick={() => navigate("/transactions")}
-                                    style={{ background: "transparent", border: "none", color: "#3b82f6", fontSize: 13, cursor: "pointer" }}
-                                >
-                                    All Transactions →
-                                </button>
-                            </div>
-
-                            {recentTransactions.length === 0 ? (
-                                <p style={{ color: "#64748b", fontSize: 13 }}>
-                                    No transactions yet. Place your first trade to see activity here.
-                                </p>
-                            ) : (
-                                <div className="activity-table-wrapper">
-                                    <table className="activity-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Type</th>
-                                                <th>Description</th>
-                                                <th>Amount</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {recentTransactions.map((tx) => {
-                                                const txType = tx.transaction_type || "";
-                                                const isCredit = txType.toLowerCase().includes("sell") || txType.toLowerCase().includes("credit") || txType.toLowerCase().includes("deposit");
-                                                return (
-                                                    <tr key={tx.transaction_id}>
-                                                        <td>
-                                                            <span className={`transaction-type ${txType.toLowerCase()}`}>
-                                                                {txType}
-                                                            </span>
-                                                        </td>
-                                                        <td style={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                                            {tx.description}
-                                                        </td>
-                                                        <td style={{ color: isCredit ? "#4ade80" : "#f87171", fontWeight: 600 }}>
-                                                            {isCredit ? "+" : "-"}₹{parseFloat(tx.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Live Market News & Catalysts */}
+                    {/* ============ NEWS ============ */}
                     {marketNews.length > 0 && (
-                        <div className="dashboard-panel" style={{ marginTop: 22 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                                <div>
-                                    <h3 style={{ margin: 0, fontSize: 17 }}>Live Market News &amp; Catalysts</h3>
-                                    <p style={{ color: "var(--text-secondary)", fontSize: 12.5, marginTop: 4 }}>
-                                        Real-time financial headlines &amp; market updates
-                                    </p>
-                                </div>
-                            </div>
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+                        <div className="tx-glass tx-mt">
+                            <CardHead title="Live Market News" />
+                            <div className="tx-news-grid">
                                 {marketNews.map((item) => (
-                                    <a
-                                        key={item.uuid}
-                                        href={item.link}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="luxury-news-card"
-                                    >
-                                        <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text-primary)", lineHeight: 1.45, marginBottom: 6 }}>
-                                            {item.title}
-                                        </div>
-                                        <div style={{ fontSize: 11.5, color: "#d4af37", fontWeight: 600 }}>
+                                    <a key={item.uuid} href={item.link} target="_blank" rel="noopener noreferrer" className="tx-news-card">
+                                        <div className="tx-news-title">{item.title}</div>
+                                        <div className="tx-news-meta">
                                             {item.publisher}
                                             {item.publishedAt ? ` • ${new Date(item.publishedAt).toLocaleDateString("en-IN")}` : ""}
                                         </div>
@@ -1039,7 +537,6 @@ const Dashboard = () => {
                             </div>
                         </div>
                     )}
-
                 </section>
             </main>
         </div>
