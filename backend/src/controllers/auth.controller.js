@@ -228,9 +228,8 @@ const login = async (req, res, next) => {
 
         });
 
-    } catch (err) {
-        console.error("LOGIN ERROR:", err);
-        res.status(500).json({ message: err.message });
+    } catch (error) {
+        next(error);
     }
 };
 

@@ -10,7 +10,8 @@ const getRedis = () => {
         const token = process.env.UPSTASH_REDIS_REST_TOKEN;
 
         if (!url || !token) {
-            throw new Error("Upstash Redis credentials are missing");
+            console.warn("Upstash Redis credentials missing; rate limiting disabled.");
+            return null;
         }
 
         redis = new Redis({ url, token });
@@ -27,9 +28,14 @@ const createRateLimiter = ({
     keyGenerator
 } = {}) => {
 
+    const redisClient = getRedis();
+    if (!redisClient) {
+        return (req, res, next) => next();
+    }
+
     // Each limiter gets its own configuration and shared Redis counter.
     const limiter = new Ratelimit({
-        redis: getRedis(),
+        redis: redisClient,
         limiter: Ratelimit.slidingWindow(
             max,
             `${windowMs / 1000} s`
