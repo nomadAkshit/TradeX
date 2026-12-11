@@ -4,7 +4,6 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 const STOCK_SUBPAGES = [
     { name: "Stock Screener", tab: "screener" },
     { name: "Market Overview", tab: "overview" },
-    { name: "Sector Analysis", tab: "sector" },
     { name: "Options Chain", tab: "options" }
 ];
 

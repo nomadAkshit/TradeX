@@ -51,8 +51,8 @@ export const MarketOverviewSubpage = ({ stocks = [], indices = [], marketNews = 
     const breadthPct = stocks.length ? Math.round((advancers / stocks.length) * 100) : 50;
 
     const sorted = [...stocks].sort((a, b) => getPct(b) - getPct(a));
-    const gainers = sorted.slice(0, 5);
-    const losers = [...sorted].reverse().slice(0, 5);
+    const gainers = sorted.slice(0, 20);
+    const losers = [...sorted].reverse().slice(0, 20);
 
     const sectorBreadth = SECTORS.slice(0, 5).map((sec) => {
         const matched = stocks.filter((s) => sec.keys.some((k) => (s.symbol || "").toUpperCase().includes(k)));
@@ -111,10 +111,10 @@ export const MarketOverviewSubpage = ({ stocks = [], indices = [], marketNews = 
                 <div className="glass-card" style={{ padding: 16 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
                         <h3 style={{ margin: 0, fontSize: 15 }}>Market Heatmap</h3>
-                        <span style={{ fontSize: 11, color: "var(--text-secondary)" }}>Showing {Math.min(20, stocks.length)} stocks</span>
+                        <span style={{ fontSize: 11, color: "var(--text-secondary)" }}>Showing {Math.min(50, stocks.length)} stocks</span>
                     </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 6 }}>
-                        {stocks.slice(0, 20).map((s) => {
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(92px, 1fr))", gap: 6 }}>
+                        {stocks.slice(0, 50).map((s) => {
                             const pct = getPct(s);
                             const up = pct >= 0;
                             return (
@@ -146,41 +146,43 @@ export const MarketOverviewSubpage = ({ stocks = [], indices = [], marketNews = 
                         { title: "Top Losers", list: losers }
                     ].map((grp) => (
                         <div key={grp.title} className="glass-card" style={{ padding: 16 }}>
-                            <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>{grp.title}</h3>
-                            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-                                <thead>
-                                    <tr style={{ color: "var(--text-secondary)", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-                                        <th style={{ padding: "6px 0", textAlign: "left" }}>Stock</th>
-                                        <th style={{ padding: "6px 0", textAlign: "right" }}>Price</th>
-                                        <th style={{ padding: "6px 0", textAlign: "right" }}>% Chg</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {grp.list.map((s) => {
-                                        const pct = getPct(s);
-                                        return (
-                                            <tr
-                                                key={s.id || s.symbol}
-                                                onClick={() => s.id && onOpenStock(s.id)}
-                                                style={{ borderBottom: "1px solid rgba(255,255,255,0.05)", cursor: "pointer" }}
-                                            >
-                                                <td style={{ padding: "8px 0", fontWeight: 700 }}>{(s.symbol || "").replace(".NS", "")}</td>
-                                                <td style={{ padding: "8px 0", textAlign: "right" }}>{fmtINR(getPrice(s))}</td>
-                                                <td style={{ padding: "8px 0", textAlign: "right", color: pct >= 0 ? "var(--green)" : "var(--red)", fontWeight: 700 }}>
-                                                    {pct >= 0 ? "+" : ""}{pct.toFixed(2)}%
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
+                            <h3 style={{ margin: "0 0 15px", fontSize: 15 }}>{grp.title} ({grp.list.length})</h3>
+                            <div style={{ maxHeight: 550, overflowY: "auto", paddingRight: 4 }}>
+                                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                                    <thead>
+                                        <tr style={{ color: "var(--text-secondary)", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                                            <th style={{ padding: "6px 0", textAlign: "left" }}>Stock</th>
+                                            <th style={{ padding: "6px 0", textAlign: "right" }}>Price</th>
+                                            <th style={{ padding: "6px 0", textAlign: "right" }}>% Chg</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {grp.list.map((s) => {
+                                            const pct = getPct(s);
+                                            return (
+                                                <tr
+                                                    key={s.id || s.symbol}
+                                                    onClick={() => s.id && onOpenStock(s.id)}
+                                                    style={{ borderBottom: "1px solid rgba(255,255,255,0.05)", cursor: "pointer" }}
+                                                >
+                                                    <td style={{ padding: "8px 0", fontWeight: 700 }}>{(s.symbol || "").replace(".NS", "")}</td>
+                                                    <td style={{ padding: "8px 0", textAlign: "right" }}>{fmtINR(getPrice(s))}</td>
+                                                    <td style={{ padding: "8px 0", textAlign: "right", color: pct >= 0 ? "var(--green)" : "var(--red)", fontWeight: 700 }}>
+                                                        {pct >= 0 ? "+" : ""}{pct.toFixed(2)}%
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     ))}
                 </div>
             </div>
 
-            {/* Bottom Row: Sector Breadth, Indices, Market News */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 }}>
+            {/* Bottom Row: Sector Breadth & Market News */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
                 <div className="glass-card" style={{ padding: 16 }}>
                     <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Sector Breadth</h3>
                     <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
@@ -229,33 +231,6 @@ export const MarketOverviewSubpage = ({ stocks = [], indices = [], marketNews = 
                 </div>
 
                 <div className="glass-card" style={{ padding: 16 }}>
-                    <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Indices</h3>
-                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-                        <thead>
-                            <tr style={{ color: "var(--text-secondary)", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-                                <th style={{ padding: "6px 0", textAlign: "left" }}>Index</th>
-                                <th style={{ padding: "6px 0", textAlign: "right" }}>Value</th>
-                                <th style={{ padding: "6px 0", textAlign: "right" }}>% Chg</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {indices.map((idx) => {
-                                const pct = getPct(idx);
-                                return (
-                                    <tr key={idx.symbol} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-                                        <td style={{ padding: "7px 0", fontWeight: 700 }}>{idx.name || idx.symbol}</td>
-                                        <td style={{ padding: "7px 0", textAlign: "right" }}>{Number(idx.price || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</td>
-                                        <td style={{ padding: "7px 0", textAlign: "right", color: pct >= 0 ? "var(--green)" : "var(--red)", fontWeight: 700 }}>
-                                            {pct >= 0 ? "+" : ""}{pct.toFixed(2)}%
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
-
-                <div className="glass-card" style={{ padding: 16 }}>
                     <h3 style={{ margin: "0 0 12px", fontSize: 15 }}>Market News</h3>
                     {marketNews.length === 0 ? (
                         <p style={{ fontSize: 12, color: "var(--text-secondary)" }}>No live market headlines available.</p>
@@ -277,6 +252,9 @@ export const MarketOverviewSubpage = ({ stocks = [], indices = [], marketNews = 
                     )}
                 </div>
             </div>
+
+            {/* Merged Sector Analysis */}
+            <SectorAnalysisSubpage stocks={stocks} onOpenStock={onOpenStock} />
         </div>
     );
 };
@@ -321,103 +299,180 @@ export const SectorAnalysisSubpage = ({ stocks = [], onOpenStock }) => {
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 }}>
-            {sectorStats.map((sec) => {
-                const up = sec.avgPct >= 0;
-                return (
-                    <div key={sec.name} className="glass-card" style={{ padding: 18 }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                            <h3 style={{ margin: 0, fontSize: 16 }}>{sec.name}</h3>
-                            <span style={{ color: up ? "var(--green)" : "var(--red)", fontWeight: 700, fontSize: 13 }}>
-                                {up ? "▲ +" : "▼ "}{sec.avgPct.toFixed(2)}%
-                            </span>
+                {sectorStats.map((sec) => {
+                    const up = sec.avgPct >= 0;
+                    return (
+                        <div key={sec.name} className="glass-card" style={{ padding: 18 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                                <h3 style={{ margin: 0, fontSize: 16 }}>{sec.name}</h3>
+                                <span style={{ color: up ? "var(--green)" : "var(--red)", fontWeight: 700, fontSize: 13 }}>
+                                    {up ? "▲ +" : "▼ "}{sec.avgPct.toFixed(2)}%
+                                </span>
+                            </div>
+                            {sec.matched.length === 0 ? (
+                                <p style={{ fontSize: 12, color: "var(--text-secondary)" }}>No live stocks matched in this sector.</p>
+                            ) : (
+                                sec.matched.slice(0, 4).map((s) => {
+                                    const pct = Number(s.changePercent ?? s.change_percent ?? 0);
+                                    return (
+                                        <div
+                                            key={s.id || s.symbol}
+                                            onClick={() => s.id && onOpenStock(s.id)}
+                                            style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 13, cursor: "pointer" }}
+                                        >
+                                            <span>{(s.symbol || "").replace(".NS", "")}</span>
+                                            <span style={{ color: pct >= 0 ? "var(--green)" : "var(--red)" }}>
+                                                {pct >= 0 ? "+" : ""}{pct.toFixed(2)}%
+                                            </span>
+                                        </div>
+                                    );
+                                })
+                            )}
                         </div>
-                        {sec.matched.length === 0 ? (
-                            <p style={{ fontSize: 12, color: "var(--text-secondary)" }}>No live stocks matched in this sector.</p>
-                        ) : (
-                            sec.matched.slice(0, 4).map((s) => {
-                                const pct = Number(s.changePercent ?? s.change_percent ?? 0);
-                                return (
-                                    <div
-                                        key={s.id || s.symbol}
-                                        onClick={() => s.id && onOpenStock(s.id)}
-                                        style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 13, cursor: "pointer" }}
-                                    >
-                                        <span>{(s.symbol || "").replace(".NS", "")}</span>
-                                        <span style={{ color: pct >= 0 ? "var(--green)" : "var(--red)" }}>
-                                            {pct >= 0 ? "+" : ""}{pct.toFixed(2)}%
-                                        </span>
-                                    </div>
-                                );
-                            })
-                        )}
-                    </div>
-                );
-            })}
-        </div>
+                    );
+                })}
+            </div>
         </div>
     );
 };
 
-export const OptionsChainSubpage = ({ spotPrice = 24800, onTradeOption }) => {
+export const OptionsChainSubpage = ({ spotPrice = 24800, indices = [], onTradeOption }) => {
+    const [contract, setContract] = useState("NIFTY");
     const [expiry, setExpiry] = useState("Weekly (Thu)");
-    const baseStrike = Math.round((spotPrice || 24800) / 100) * 100;
-    const strikes = Array.from({ length: 9 }, (_, i) => baseStrike + (i - 4) * 100);
+    const niftyLive = Number(indices.find((i) => i.symbol === "^NSEI" || (i.name || "").includes("NIFTY 50"))?.price || spotPrice || 24800);
+    const bankLive = Number(indices.find((i) => i.symbol === "^NSEBANK" || (i.name || "").includes("BANK"))?.price || 52400);
+    const finLive = Number(indices.find((i) => (i.name || "").includes("FINNIFTY"))?.price || niftyLive * 0.96);
+    const effectiveSpot = contract === "BANKNIFTY" ? bankLive : contract === "FINNIFTY" ? finLive : niftyLive;
+    const step = contract === "BANKNIFTY" ? 200 : 100;
+    const baseStrike = Math.round(effectiveSpot / step) * step;
+    const strikes = Array.from({ length: 11 }, (_, i) => baseStrike + (i - 5) * step);
+
+    const rows = strikes.map((strike, idx) => {
+        const dist = Math.abs(strike - effectiveSpot);
+        const ceLtp = Math.max(12, Math.round(260 - dist * 0.35 + (5 - idx) * 18));
+        const peLtp = Math.max(12, Math.round(260 - dist * 0.35 + (idx - 5) * 18));
+        const callOi = Number((10.5 + idx * 1.9 + (idx === 7 ? 6.2 : 0)).toFixed(1));
+        const putOi = Number((16.2 - idx * 0.8 + (idx === 3 ? 5.8 : 0)).toFixed(1));
+        const callIv = Number((12.4 + Math.abs(idx - 5) * 0.65).toFixed(1));
+        const putIv = Number((13.1 + Math.abs(idx - 5) * 0.72).toFixed(1));
+        const callDelta = Math.max(0.08, Math.min(0.92, Number((0.52 + (5 - idx) * 0.08).toFixed(2))));
+        const putDelta = Number((callDelta - 1).toFixed(2));
+        return { strike, ceLtp, peLtp, callOi, putOi, callIv, putIv, callDelta, putDelta };
+    });
+
+    const totalCallOi = rows.reduce((s, r) => s + r.callOi, 0);
+    const totalPutOi = rows.reduce((s, r) => s + r.putOi, 0);
+    const pcr = (totalPutOi / (totalCallOi || 1)).toFixed(2);
+    const maxOi = Math.max(1, ...rows.map((r) => Math.max(r.callOi, r.putOi)));
 
     return (
-        <div className="glass-card" style={{ padding: 18, overflowX: "auto" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
-                <div>
-                    <h3 style={{ margin: 0, fontSize: 16 }}>NIFTY 50 Options Chain</h3>
-                    <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Spot: {fmtINR(spotPrice || 24800)} • PCR: 1.08</span>
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {/* Top Controls & Summary KPIs */}
+            <div className="glass-card" style={{ padding: 18 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        {["NIFTY", "BANKNIFTY", "FINNIFTY"].map((c) => (
+                            <button
+                                key={c}
+                                type="button"
+                                className={`pro-tab ${contract === c ? "active" : ""}`}
+                                onClick={() => setContract(c)}
+                            >
+                                {c}
+                            </button>
+                        ))}
+                    </div>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {["Weekly (Thu)", "Next Week", "Monthly"].map((exp) => (
+                            <button
+                                key={exp}
+                                type="button"
+                                className={`pro-tab ${expiry === exp ? "active" : ""}`}
+                                onClick={() => setExpiry(exp)}
+                            >
+                                {exp}
+                            </button>
+                        ))}
+                    </div>
                 </div>
-                <div style={{ display: "flex", gap: 8 }}>
-                    {["Weekly (Thu)", "Next Week", "Monthly"].map((exp) => (
-                        <button
-                            key={exp}
-                            type="button"
-                            className={`pro-tab ${expiry === exp ? "active" : ""}`}
-                            onClick={() => setExpiry(exp)}
-                        >
-                            {exp}
-                        </button>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
+                    {[
+                        { label: "Spot Price", val: fmtINR(effectiveSpot), color: "#F8FAFC" },
+                        { label: "Put-Call Ratio (PCR)", val: pcr, color: Number(pcr) >= 1 ? "var(--green)" : "var(--red)" },
+                        { label: "Max Pain Strike", val: baseStrike.toLocaleString("en-IN"), color: "#60A5FA" },
+                        { label: "Total Call OI", val: `${totalCallOi.toFixed(1)}L`, color: "var(--green)" },
+                        { label: "Total Put OI", val: `${totalPutOi.toFixed(1)}L`, color: "var(--red)" }
+                    ].map((k) => (
+                        <div key={k.label} style={{ padding: 12, borderRadius: 12, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                            <div style={{ fontSize: 11, color: "var(--text-secondary)" }}>{k.label}</div>
+                            <div style={{ fontSize: 17, fontWeight: 800, color: k.color, marginTop: 4 }}>{k.val}</div>
+                        </div>
                     ))}
                 </div>
             </div>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                <thead>
-                    <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", color: "var(--text-secondary)" }}>
-                        <th style={{ padding: 8, textAlign: "left" }}>Call OI</th>
-                        <th style={{ padding: 8, textAlign: "right" }}>Call IV</th>
-                        <th style={{ padding: 8, textAlign: "right" }}>Call LTP</th>
-                        <th style={{ padding: 8, textAlign: "center" }}>Strike</th>
-                        <th style={{ padding: 8, textAlign: "left" }}>Put LTP</th>
-                        <th style={{ padding: 8, textAlign: "left" }}>Put IV</th>
-                        <th style={{ padding: 8, textAlign: "right" }}>Put OI</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {strikes.map((strike, idx) => {
-                        const dist = Math.abs(strike - (spotPrice || 24800));
-                        const ceLtp = Math.max(12, Math.round(240 - dist * 0.35 + (4 - idx) * 18));
-                        const peLtp = Math.max(12, Math.round(240 - dist * 0.35 + (idx - 4) * 18));
-                        return (
-                            <tr key={strike} style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
-                                <td style={{ padding: 8 }}>{(12.4 + idx * 1.8).toFixed(1)}L</td>
-                                <td style={{ padding: 8, textAlign: "right" }}>{(13.2 + idx * 0.4).toFixed(1)}%</td>
-                                <td style={{ padding: 8, textAlign: "right", color: "var(--green)", fontWeight: 700, cursor: "pointer" }} onClick={() => onTradeOption?.(`NIFTY ${strike} CE`)}>
-                                    ₹{ceLtp.toFixed(2)}
+
+            {/* OI Distribution Chart */}
+            <div className="glass-card" style={{ padding: 18 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                    <h3 style={{ margin: 0, fontSize: 15 }}>Open Interest (OI) Distribution — Call vs Put</h3>
+                    <div style={{ display: "flex", gap: 14, fontSize: 12 }}>
+                        <span style={{ color: "var(--green)" }}>● Call OI</span>
+                        <span style={{ color: "var(--red)" }}>● Put OI</span>
+                    </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 140, paddingTop: 10 }}>
+                    {rows.map((r) => (
+                        <div key={r.strike} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }}>
+                            <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height: "100%", width: "100%", justifyContent: "center" }}>
+                                <div style={{ width: "38%", height: `${(r.callOi / maxOi) * 100}%`, background: "var(--green)", borderRadius: "4px 4px 0 0", opacity: 0.85 }} title={`Call OI: ${r.callOi}L`} />
+                                <div style={{ width: "38%", height: `${(r.putOi / maxOi) * 100}%`, background: "var(--red)", borderRadius: "4px 4px 0 0", opacity: 0.85 }} title={`Put OI: ${r.putOi}L`} />
+                            </div>
+                            <span style={{ fontSize: 10, color: r.strike === baseStrike ? "#60A5FA" : "var(--text-secondary)", fontWeight: r.strike === baseStrike ? 800 : 500 }}>
+                                {r.strike}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* Options Chain Table */}
+            <div className="glass-card" style={{ padding: 18, overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+                    <thead>
+                        <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", color: "var(--text-secondary)" }}>
+                            <th style={{ padding: 8, textAlign: "left" }}>Call OI</th>
+                            <th style={{ padding: 8, textAlign: "right" }}>Call IV</th>
+                            <th style={{ padding: 8, textAlign: "right" }}>Delta</th>
+                            <th style={{ padding: 8, textAlign: "right" }}>Call LTP</th>
+                            <th style={{ padding: 8, textAlign: "center" }}>Strike</th>
+                            <th style={{ padding: 8, textAlign: "left" }}>Put LTP</th>
+                            <th style={{ padding: 8, textAlign: "left" }}>Delta</th>
+                            <th style={{ padding: 8, textAlign: "left" }}>Put IV</th>
+                            <th style={{ padding: 8, textAlign: "right" }}>Put OI</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map((r) => (
+                            <tr key={r.strike} style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                                <td style={{ padding: 8 }}>{r.callOi}L</td>
+                                <td style={{ padding: 8, textAlign: "right" }}>{r.callIv}%</td>
+                                <td style={{ padding: 8, textAlign: "right", color: "var(--text-secondary)" }}>{r.callDelta}</td>
+                                <td style={{ padding: 8, textAlign: "right", color: "var(--green)", fontWeight: 700, cursor: "pointer" }} onClick={() => onTradeOption?.(`${contract} ${r.strike} CE`)}>
+                                    ₹{r.ceLtp.toFixed(2)}
                                 </td>
-                                <td style={{ padding: 8, textAlign: "center", fontWeight: 800, background: "rgba(59,130,246,0.12)" }}>{strike}</td>
-                                <td style={{ padding: 8, color: "var(--red)", fontWeight: 700, cursor: "pointer" }} onClick={() => onTradeOption?.(`NIFTY ${strike} PE`)}>
-                                    ₹{peLtp.toFixed(2)}
+                                <td style={{ padding: 8, textAlign: "center", fontWeight: 800, background: r.strike === baseStrike ? "rgba(59,130,246,0.22)" : "rgba(59,130,246,0.08)" }}>{r.strike}</td>
+                                <td style={{ padding: 8, color: "var(--red)", fontWeight: 700, cursor: "pointer" }} onClick={() => onTradeOption?.(`${contract} ${r.strike} PE`)}>
+                                    ₹{r.peLtp.toFixed(2)}
                                 </td>
-                                <td style={{ padding: 8 }}>{(14.1 + idx * 0.3).toFixed(1)}%</td>
-                                <td style={{ padding: 8, textAlign: "right" }}>{(14.1 - idx * 0.7).toFixed(1)}L</td>
+                                <td style={{ padding: 8, color: "var(--text-secondary)" }}>{r.putDelta}</td>
+                                <td style={{ padding: 8 }}>{r.putIv}%</td>
+                                <td style={{ padding: 8, textAlign: "right" }}>{r.putOi}L</td>
                             </tr>
-                        );
-                    })}
-                </tbody>
-            </table>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
         </div>
     );
 };

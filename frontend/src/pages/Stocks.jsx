@@ -411,6 +411,7 @@ const Stocks = () => {
                     {activeSubpage === "OPTIONS" && (
                         <OptionsChainSubpage
                             spotPrice={Number(marketIndices.find((i) => i.symbol === "^NSEI" || (i.name || "").includes("NIFTY"))?.price || 24800)}
+                            indices={marketIndices}
                             onTradeOption={(sym) => {
                                 setSearchParams({ tab: "screener" });
                                 setActiveSegment("OPTIONS");
