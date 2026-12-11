@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
@@ -14,6 +14,11 @@ import { getLiveYahooStocks, getMarketNews, getMarketIndices } from "../api/mark
 import { importStock } from "../api/stock.api";
 import { getWatchlist, addToWatchlist, removeFromWatchlist } from "../api/watchlist.api";
 import { getDeskSymbols, addDeskSymbol, removeDeskSymbol } from "../utils/tradeDeskStorage";
+import {
+    MarketOverviewSubpage,
+    SectorAnalysisSubpage,
+    OptionsChainSubpage
+} from "../components/StocksSubpages";
 
 const NIFTY_50_SET = new Set([
     "ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK", "BAJAJ-AUTO",
@@ -28,6 +33,12 @@ const NIFTY_50_SET = new Set([
 
 const Stocks = () => {
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const tabParam = (searchParams.get("tab") || "screener").toLowerCase();
+    const activeSubpage =
+        tabParam === "overview" ? "OVERVIEW" :
+        tabParam === "sector" ? "SECTOR" :
+        tabParam === "options" ? "OPTIONS" : "SCREENER";
 
     // Live Yahoo Finance stocks state
     const [stocks, setStocks] = useState([]);
@@ -39,6 +50,7 @@ const Stocks = () => {
     const [watchlistMap, setWatchlistMap] = useState({});
     const [deskSymbols, setDeskSymbols] = useState(() => getDeskSymbols());
     const [marketNews, setMarketNews] = useState([]);
+    const [marketIndices, setMarketIndices] = useState([]);
     const [togglingSymbol, setTogglingSymbol] = useState(null);
     const [openingSymbol, setOpeningSymbol] = useState(null);
     const [deskFeedback, setDeskFeedback] = useState("");
@@ -89,6 +101,9 @@ const Stocks = () => {
             })
             .catch(() => {});
         getMarketIndices()
+            .then((res) => {
+                if (mounted && Array.isArray(res?.data)) setMarketIndices(res.data);
+            })
             .then((res) => {
                 if (Array.isArray(res?.data)) setIndices(res.data);
             })
@@ -378,10 +393,39 @@ const Stocks = () => {
                         </button>
                     </div>
 
-                    {/* Market Segment Tabs: All, NIFTY 50, NSE, Intraday, CE/PE */}
+                    {activeSubpage === "OVERVIEW" && (
+                        <MarketOverviewSubpage
+                            stocks={stocks}
+                            indices={marketIndices}
+                            marketNews={marketNews}
+                            onOpenStock={(id) => navigate(`/stocks/${id}`)}
+                            onFilterBreadth={(dir) => {
+                                setSearchParams({ tab: "screener" });
+                                setSortBy(dir === "ADV" ? "gainers" : "losers");
+                            }}
+                        />
+                    )}
+                    {activeSubpage === "SECTOR" && (
+                        <SectorAnalysisSubpage stocks={stocks} onOpenStock={(id) => navigate(`/stocks/${id}`)} />
+                    )}
+                    {activeSubpage === "OPTIONS" && (
+                        <OptionsChainSubpage
+                            spotPrice={Number(marketIndices.find((i) => i.symbol === "^NSEI" || (i.name || "").includes("NIFTY"))?.price || 24800)}
+                            onTradeOption={(sym) => {
+                                setSearchParams({ tab: "screener" });
+                                setActiveSegment("OPTIONS");
+                                setSearchQuery(sym);
+                            }}
+                        />
+                    )}
+
+                    {activeSubpage === "SCREENER" && (
+                    <>
+                    {/* Market Segment Tabs: All, NIFTY 50, CE/PE */}
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
-                        <div className="pro-tabs" style={{ marginBottom: 0 }}>
+                        <div className="pro-tabs" style={{ marginBottom: 0, gap: 8 }}>
                             {[
+                                { id: "ALL", label: "All Stocks" },
                                 { id: "NIFTY50", label: "NIFTY 50" },
                                 { id: "OPTIONS", label: "CE / PE Options" }
                             ].map((seg) => (
@@ -389,6 +433,7 @@ const Stocks = () => {
                                     key={seg.id}
                                     type="button"
                                     className={`pro-tab ${activeSegment === seg.id ? "active" : ""}`}
+                                    style={{ padding: "9px 22px", minWidth: 124, whiteSpace: "nowrap" }}
                                     onClick={() => {
                                         setActiveSegment(seg.id);
                                         setCurrentPage(1);
@@ -579,21 +624,6 @@ const Stocks = () => {
 
                                                                 <button
                                                                     type="button"
-                                                                    className={`watchlist-btn ${deskSymbols.includes(String(stock.symbol || "").toUpperCase()) ? "active" : ""}`}
-                                                                    style={{
-                                                                        padding: "5px 10px",
-                                                                        fontSize: 12,
-                                                                        borderColor: deskSymbols.includes(String(stock.symbol || "").toUpperCase()) ? "rgba(212,175,55,0.55)" : undefined,
-                                                                        color: deskSymbols.includes(String(stock.symbol || "").toUpperCase()) ? "#e5c158" : undefined
-                                                                    }}
-                                                                    onClick={(e) => handleToggleDesk(stock, e)}
-                                                                    title="Pin or remove from Dashboard Trade Desk"
-                                                                >
-                                                                    {deskSymbols.includes(String(stock.symbol || "").toUpperCase()) ? "✓ Desk" : "⚡ + Desk"}
-                                                                </button>
-
-                                                                <button
-                                                                    type="button"
                                                                     className="back-button"
                                                                     style={{ margin: 0, padding: "5px 12px", fontSize: 12 }}
                                                                     disabled={openingSymbol === stock.yahoo_symbol}
@@ -679,6 +709,8 @@ const Stocks = () => {
                                 ))}
                             </div>
                         </div>
+                    )}
+                    </>
                     )}
                 </section>
             </main>

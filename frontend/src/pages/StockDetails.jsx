@@ -193,6 +193,17 @@ const StockDetails = () => {
     }
 
     const currentPrice = Number(stock.last_price || 0);
+    const currSym = (() => {
+        const c = String(stock.currency || "").toUpperCase();
+        const ex = String(stock.exchange || "").toUpperCase();
+        const sym = String(stock.symbol || "").toUpperCase();
+        if (c === "USD" || ["NMS", "NYQ", "NGM", "NASDAQ", "NYSE"].includes(ex)) return "$";
+        if (c === "JPY" || ex === "JPX" || ex === "TYO" || sym.endsWith(".T")) return "¥";
+        if (c === "GBP" || ex === "LSE" || sym.endsWith(".L")) return "£";
+        if (c === "EUR" || ex === "FRA" || ex === "GER" || sym.endsWith(".DE")) return "€";
+        return "₹";
+    })();
+    const fxToInr = currSym === "$" ? 84.5 : currSym === "€" ? 91.2 : currSym === "£" ? 107.4 : currSym === "¥" ? 0.56 : 1;
     const activePrice = orderMode === "LIMIT" && Number(limitPrice) > 0 ? Number(limitPrice) : currentPrice;
     const grossValue = activePrice * Number(quantity || 0);
     const marginRequired = productType === "INTRADAY" ? grossValue * 0.2 : grossValue;
@@ -382,7 +393,7 @@ const StockDetails = () => {
 
                             <div style={{ textAlign: "right" }}>
                                 <div className="mono-num" style={{ fontSize: 28, fontWeight: 700 }}>
-                                    ₹{currentPrice.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    {currSym}{currentPrice.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </div>
                                 <span className={`trend-pill ${isPositive ? "trend-up" : "trend-down"}`}>
                                     {isPositive ? "▲ +" : "▼ "}
@@ -409,7 +420,7 @@ const StockDetails = () => {
 
                                 <div className="stock-info-row">
                                     <span>Day High / Low</span>
-                                    <strong>₹{Number(stock.day_high || currentPrice).toFixed(2)} / ₹{Number(stock.day_low || currentPrice).toFixed(2)}</strong>
+                                    <strong>{currSym}{Number(stock.day_high || currentPrice).toFixed(2)} / {currSym}{Number(stock.day_low || currentPrice).toFixed(2)}</strong>
                                 </div>
                                 <div className="stock-info-row">
                                     <span>52-Week High / Low</span>
@@ -421,7 +432,7 @@ const StockDetails = () => {
                                 </div>
                                 <div className="stock-info-row">
                                     <span>Open Price</span>
-                                    <strong>₹{Number(stock.open_price || currentPrice).toFixed(2)}</strong>
+                                    <strong>{currSym}{Number(stock.open_price || currentPrice).toFixed(2)}</strong>
                                 </div>
                                 <div className="stock-info-row">
                                     <span>Volume / Avg (3M)</span>
@@ -587,7 +598,12 @@ const StockDetails = () => {
                                         {productType === "INTRADAY" ? "Intraday Margin (20%):" : "Required Capital:"}
                                     </span>
                                     <strong className="mono-num" style={{ fontSize: 16 }}>
-                                        ₹{marginRequired.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        {currSym}{marginRequired.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        {currSym !== "₹" && (
+                                            <span style={{ fontSize: 12, color: "#94a3b8", marginLeft: 8, fontWeight: 500 }}>
+                                                (≈ ₹{(marginRequired * fxToInr).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                                            </span>
+                                        )}
                                     </strong>
                                 </div>
 
@@ -631,13 +647,13 @@ const StockDetails = () => {
                                                     <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
                                                         <span>Avg Buy • Current Invested</span>
                                                         <strong className="mono-num" style={{ color: "var(--text-primary)" }}>
-                                                            ₹{avgBuy.toFixed(2)} • ₹{investedNow.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                            {currSym}{avgBuy.toFixed(2)} • {currSym}{investedNow.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                         </strong>
                                                     </div>
                                                     <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
                                                         <span>Unrealized P&amp;L</span>
                                                         <strong className="mono-num" style={{ color: unrealizedPnl >= 0 ? "#22c55e" : "#ef4444" }}>
-                                                            {unrealizedPnl >= 0 ? "+" : "-"}₹{Math.abs(unrealizedPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({unrealizedPnl >= 0 ? "+" : ""}{unrealizedPct.toFixed(2)}%)
+                                                            {unrealizedPnl >= 0 ? "+" : "-"}{currSym}{Math.abs(unrealizedPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({unrealizedPnl >= 0 ? "+" : ""}{unrealizedPct.toFixed(2)}%)
                                                         </strong>
                                                     </div>
                                                 </>
@@ -645,7 +661,7 @@ const StockDetails = () => {
                                             <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
                                                 <span>All-Time Bought ({stock.symbol})</span>
                                                 <strong className="mono-num" style={{ color: "var(--text-primary)" }}>
-                                                    ₹{allTimeBought.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                    {currSym}{allTimeBought.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                 </strong>
                                             </div>
 
@@ -654,7 +670,7 @@ const StockDetails = () => {
                                                     <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-secondary)" }}>
                                                         <span>If Selling {sellSimQty} of {ownedQty} sh:</span>
                                                         <strong className="mono-num" style={{ color: sellSimPnl >= 0 ? "#22c55e" : "#ef4444" }}>
-                                                            {sellSimPnl >= 0 ? "+" : "-"}₹{Math.abs(sellSimPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({sellSimPnl >= 0 ? "+" : ""}{sellSimPct.toFixed(2)}%)
+                                                            {sellSimPnl >= 0 ? "+" : "-"}{currSym}{Math.abs(sellSimPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({sellSimPnl >= 0 ? "+" : ""}{sellSimPct.toFixed(2)}%)
                                                         </strong>
                                                     </div>
                                                     <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-muted)", fontSize: 11.5, marginTop: 2 }}>
@@ -734,7 +750,7 @@ const StockDetails = () => {
                                                             {ord.product_type} • {ord.order_mode}
                                                         </td>
                                                         <td>{ord.quantity}</td>
-                                                        <td>₹{parseFloat(ord.order_price || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                                                        <td>{currSym}{parseFloat(ord.order_price || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
                                                         <td>
                                                             <span className={`status-pill status-${ord.status?.toLowerCase()}`}>
                                                                 {ord.status}
@@ -823,7 +839,7 @@ const StockDetails = () => {
                                     {stock.symbol} <span style={{ color: "#9ca3af", fontWeight: 400, fontSize: 14 }}>({stock.exchange})</span>
                                 </h3>
                                 <p style={{ fontSize: 12.5, color: "#9ca3af" }}>
-                                    {orderMode} Order • {pendingConfirm.qty} Shares @ ₹{pendingConfirm.execPrice.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                                    {orderMode} Order • {pendingConfirm.qty} Shares @ {currSym}{pendingConfirm.execPrice.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                                 </p>
                             </div>
                             <button
@@ -838,19 +854,19 @@ const StockDetails = () => {
                         <div className="order-modal-breakdown">
                             <div className="order-modal-row">
                                 <span>Gross Trade Value</span>
-                                <strong className="mono-num">₹{pendingConfirm.gross.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
+                                <strong className="mono-num">{currSym}{pendingConfirm.gross.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</strong>
                             </div>
                             <div className="order-modal-row">
                                 <span>
                                     {productType === "INTRADAY" ? "Intraday Leverage (5x MIS • 20% Margin)" : "Delivery Capital (1x CNC)"}
                                 </span>
                                 <strong className="mono-num" style={{ color: "#d4af37" }}>
-                                    ₹{pendingConfirm.marginNeeded.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                                    {currSym}{pendingConfirm.marginNeeded.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                                 </strong>
                             </div>
                             <div className="order-modal-row">
                                 <span>Est. Brokerage + STT + Exchange/GST</span>
-                                <strong className="mono-num">₹{pendingConfirm.totalCharges.toFixed(2)}</strong>
+                                <strong className="mono-num">{currSym}{pendingConfirm.totalCharges.toFixed(2)}</strong>
                             </div>
                             {(stopLossPrice || targetPrice) && (
                                 <div className="order-modal-row">
@@ -874,7 +890,7 @@ const StockDetails = () => {
                                     <div className="order-modal-row">
                                         <span>Est. Realized Profit / Loss</span>
                                         <strong className="mono-num" style={{ color: estSellPnl >= 0 ? "#22c55e" : "#ef4444" }}>
-                                            {estSellPnl >= 0 ? "+" : "-"}₹{Math.abs(estSellPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({estSellPnl >= 0 ? "+" : ""}{estSellPct.toFixed(2)}%)
+                                            {estSellPnl >= 0 ? "+" : "-"}{currSym}{Math.abs(estSellPnl).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({estSellPnl >= 0 ? "+" : ""}{estSellPct.toFixed(2)}%)
                                         </strong>
                                     </div>
                                 );
@@ -882,7 +898,7 @@ const StockDetails = () => {
                             <div className="order-modal-row order-modal-total">
                                 <span>{pendingConfirm.type === "BUY" ? "Net Margin + Est. Fees" : "Est. Net Proceeds"}</span>
                                 <strong className="mono-num">
-                                    ₹{pendingConfirm.netEstimate.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                                    {currSym}{pendingConfirm.netEstimate.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
                                 </strong>
                             </div>
                         </div>

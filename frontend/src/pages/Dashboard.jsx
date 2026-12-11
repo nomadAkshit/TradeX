@@ -8,15 +8,22 @@ import ErrorMessage from "../components/ErrorMessage";
 
 import { getAccount } from "../api/account.api";
 import { getPortfolio } from "../api/portfolio.api";
-import { getMarketPrices, getMarketNews } from "../api/market.api";
+import { getMarketPrices, getMarketNews, getStockPriceHistory, getMarketIndices } from "../api/market.api";
 import { getOrders } from "../api/order.api";
 import { getTransactions } from "../api/transaction.api";
 import { getWatchlist } from "../api/watchlist.api";
 
-import "../index.css"; // put Dashboard.css in the same folder as this file
+import "./Dashboard.css";
 
 const GREEN = "#2ED573";
 const RED = "#FF4D5E";
+
+const CURRENCY_SYM = { USD: "$", EUR: "€", GBP: "£", JPY: "¥", INR: "₹" };
+const getCurrSym = (item, tab = "") => {
+    if (["GOLD", "SILVER", "BITCOIN"].includes(tab)) return "$";
+    const c = String(item?.currency || "").toUpperCase();
+    return CURRENCY_SYM[c] || "₹";
+};
 
 const fmt = (n) =>
     Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -32,7 +39,7 @@ const makeRand = (seed) => {
     return () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
 };
 
-/* Decorative sparkline (no history API yet -> shape is generated from the symbol) */
+/* Decorative sparkline */
 const Spark = ({ symbol, up }) => {
     const rand = makeRand(hashStr(symbol));
     let y = 14;
@@ -59,7 +66,7 @@ const Logo = ({ symbol, small }) => {
     );
 };
 
-/* Candlestick chart. TODO: replace genCandles() with your real OHLC history endpoint. */
+/* Fallback candlestick generator when no OHLC history exists */
 const genCandles = (seedKey, base, n = 60) => {
     const rand = makeRand(hashStr(seedKey));
     let p = base * 0.985;
@@ -129,8 +136,15 @@ const Pills = ({ items, value, onChange }) => (
 );
 
 const RANGES = ["1D", "1W", "1M", "3M", "1Y"];
-const CHART_TABS = ["NIFTY 50", "SENSEX", "BANKNIFTY", "RELIANCE"];
-const OVERVIEW_NAMES = ["NIFTY 50", "SENSEX", "BANKNIFTY", "FINNIFTY"];
+const CHART_TABS = ["NIFTY 50", "SENSEX", "GOLD", "SILVER", "BITCOIN"];
+const INDEX_SYMBOL_MAP = {
+    "NIFTY 50": "^NSEI",
+    SENSEX: "^BSESN",
+    GOLD: "GC=F",
+    SILVER: "SI=F",
+    BITCOIN: "BTC-USD"
+};
+const OVERVIEW_NAMES = ["NIFTY 50", "SENSEX", "GOLD", "BITCOIN"];
 const norm = (s) => String(s || "").replace(/[\s^]/g, "").toUpperCase();
 
 const Dashboard = () => {
@@ -143,6 +157,7 @@ const Dashboard = () => {
     const [transactions, setTransactions] = useState([]);
     const [watchlist, setWatchlist] = useState([]);
     const [marketNews, setMarketNews] = useState([]);
+    const [indices, setIndices] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
@@ -150,6 +165,8 @@ const Dashboard = () => {
     const [pfRange, setPfRange] = useState("1D");
     const [chartRange, setChartRange] = useState("1D");
     const [chartTab, setChartTab] = useState("NIFTY 50");
+    const [liveCandles, setLiveCandles] = useState(null);
+    const [selectedWatchlist, setSelectedWatchlist] = useState(1);
 
     const fetchDashboardData = async (isInitial = false) => {
         try {
@@ -171,10 +188,16 @@ const Dashboard = () => {
                 setTransactions(Array.isArray(t.data) ? t.data : []);
                 setWatchlist(Array.isArray(w.data) ? w.data : []);
             } else {
-                const [a, p, m] = await Promise.all([getAccount(), getPortfolio(), getMarketPrices()]);
+                const [a, p, m, idxRes] = await Promise.all([
+                    getAccount(),
+                    getPortfolio(),
+                    getMarketPrices(),
+                    getMarketIndices().catch(() => ({ data: [] }))
+                ]);
                 setAccount(a.data);
                 setHoldings(Array.isArray(p.data) ? p.data : []);
                 setMarketPrices(Array.isArray(m.data) ? m.data : []);
+                if (Array.isArray(idxRes?.data) && idxRes.data.length > 0) setIndices(idxRes.data);
             }
         } catch (err) {
             console.error("Dashboard fetch error:", err);
@@ -189,6 +212,9 @@ const Dashboard = () => {
         fetchDashboardData(true);
         getMarketNews()
             .then((res) => mounted && Array.isArray(res?.data) && setMarketNews(res.data))
+            .catch(() => { });
+        getMarketIndices()
+            .then((res) => mounted && Array.isArray(res?.data) && setIndices(res.data))
             .catch(() => { });
         const interval = setInterval(() => {
             if (mounted && !document.hidden) fetchDashboardData(false);
@@ -227,19 +253,51 @@ const Dashboard = () => {
     const overview = foundIdx.length >= 2 ? foundIdx : stocks.slice(0, 4);
 
     const chartStock = stocks.find((s) => norm(s.symbol) === norm(chartTab));
-    const chartBase = chartStock?.last_price || { "NIFTY 50": 24873.4, SENSEX: 81755.79, BANKNIFTY: 56721.3, RELIANCE: 1356.2 }[chartTab];
-    const candles = useMemo(
-        () => genCandles(`${chartTab}-${chartRange}`, chartBase, 60),
-        [chartTab, chartRange, Math.round(chartBase)] // eslint-disable-line
+    const chartIndex = indices.find(
+        (idx) => idx.symbol === INDEX_SYMBOL_MAP[chartTab] || norm(idx.name) === norm(chartTab)
     );
-    const chartChange = candles[candles.length - 1].c - candles[0].o;
+    const chartBase = Number(chartIndex?.price || chartStock?.last_price || 0);
+
+    useEffect(() => {
+        let active = true;
+        if (!chartStock?.stock_id) {
+            setLiveCandles(null);
+            return;
+        }
+        getStockPriceHistory(chartStock.stock_id, chartRange)
+            .then((res) => {
+                if (!active) return;
+                const pts = Array.isArray(res?.data) ? res.data : [];
+                if (pts.length >= 2) {
+                    setLiveCandles(
+                        pts.map((p) => ({
+                            o: Number(p.open ?? p.price ?? chartBase),
+                            c: Number(p.close ?? p.price ?? chartBase),
+                            h: Number(p.high ?? p.price ?? chartBase),
+                            l: Number(p.low ?? p.price ?? chartBase),
+                            v: Number(p.volume ?? 0.5) > 1 ? 0.6 : Number(p.volume ?? 0.5)
+                        }))
+                    );
+                } else {
+                    setLiveCandles(null);
+                }
+            })
+            .catch(() => active && setLiveCandles(null));
+        return () => { active = false; };
+    }, [chartStock?.stock_id, chartRange, chartBase]);
+
+    const candles = useMemo(
+        () => liveCandles || genCandles(`${chartTab}-${chartRange}`, chartBase, 60),
+        [liveCandles, chartTab, chartRange, Math.round(chartBase)] // eslint-disable-line
+    );
+    const chartChange = Number(chartIndex?.change ?? chartStock?.change ?? (candles[candles.length - 1].c - candles[0].o));
+    const chartPct = Number(chartIndex?.changePercent ?? chartStock?.change_percent ?? ((chartChange / (candles[0].o || 1)) * 100));
     const chartUp = chartChange >= 0;
 
-    const watchPreview = watchlist.slice(0, 4).map((w) => ({ ...w, live: byId[w.stock_id] }));
+    const watchPreview = watchlist.map((w) => ({ ...w, live: byId[w.stock_id] }));
     const recentOrders = orders.slice(0, 5);
     const recentTransactions = transactions.slice(0, 5);
 
-    // Portfolio curve (same 5-point approach as before)
     const curve = useMemo(() => {
         const net = balance + portfolioValue;
         const pts = [1000000, 1000000 + totalPnL * 0.2, 1000000 + totalPnL * 0.55, 1000000 + totalPnL * 0.8, net];
@@ -250,7 +308,6 @@ const Dashboard = () => {
         return { line, area: `${line} L310,90 L10,90 Z`, last: coords[4] };
     }, [balance, portfolioValue, totalPnL]);
 
-    /* ---------- states ---------- */
     if (loading || error) {
         return (
             <div className="dashboard-layout">
@@ -301,7 +358,7 @@ const Dashboard = () => {
                                         <button className="tx-btn-primary" onClick={() => navigate("/stocks")}>
                                             Start Trading →
                                         </button>
-                                        <button className="tx-demo">
+                                        <button className="tx-demo" onClick={() => navigate("/stocks")}>
                                             <span className="tx-demo-icon">▶</span>
                                             Watch Demo
                                         </button>
@@ -325,11 +382,11 @@ const Dashboard = () => {
                                     <Pills items={RANGES} value={chartRange} onChange={setChartRange} />
                                 </div>
                                 <div className="tx-price-row">
-                                    <span className="tx-price">{fmt(chartBase)}</span>
+                                    <span className="tx-price">{getCurrSym(chartIndex || chartStock, chartTab)}{fmt(chartBase)}</span>
                                     <span className={`tx-change ${chartUp ? "tx-up" : "tx-down"}`}>
                                         {chartUp ? "▲ +" : "▼ "}
-                                        {fmt(chartChange)} ({chartUp ? "+" : ""}
-                                        {((chartChange / candles[0].o) * 100).toFixed(2)}%)
+                                        {fmt(Math.abs(chartChange))} ({chartUp ? "+" : ""}
+                                        {chartPct.toFixed(2)}%)
                                     </span>
                                 </div>
                                 <CandleChart candles={candles} />
@@ -388,14 +445,42 @@ const Dashboard = () => {
                             </div>
 
                             <div className="tx-glass tx-col-grow">
-                                <CardHead title="Watchlist" onAll={() => navigate("/watchlist")} />
+                                <div className="tx-card-head">
+                                    <select
+                                        value={selectedWatchlist}
+                                        onChange={(e) => {
+                                            const num = Number(e.target.value);
+                                            setSelectedWatchlist(num);
+                                            getWatchlist(num)
+                                                .then((res) => setWatchlist(Array.isArray(res?.data) ? res.data : []))
+                                                .catch(() => { });
+                                        }}
+                                        style={{
+                                            background: "rgba(255,255,255,0.06)",
+                                            color: "#F8FAFC",
+                                            border: "1px solid rgba(255,255,255,0.14)",
+                                            borderRadius: 8,
+                                            padding: "4px 10px",
+                                            fontSize: 13,
+                                            fontWeight: 700,
+                                            cursor: "pointer"
+                                        }}
+                                    >
+                                        {[1, 2, 3, 4, 5].map((n) => (
+                                            <option key={n} value={n} style={{ background: "#0d1220", color: "#fff" }}>
+                                                Watchlist {n}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <button className="tx-link" onClick={() => navigate("/watchlist")}>View All →</button>
+                                </div>
                                 {watchPreview.length === 0 ? (
                                     <p className="tx-empty">
                                         No stocks yet.{" "}
                                         <button className="tx-link tx-link-blue" onClick={() => navigate("/stocks")}>Browse stocks →</button>
                                     </p>
                                 ) : (
-                                    <div className="tx-list">
+                                    <div className="tx-list" style={{ maxHeight: 264, overflowY: "auto", paddingRight: 4 }}>
                                         {watchPreview.map((w) => {
                                             const price = w.live?.last_price || parseFloat(w.last_price || 0);
                                             const pct = w.live?.change_percent || 0;
@@ -409,7 +494,7 @@ const Dashboard = () => {
                                                     </div>
                                                     <Spark symbol={w.symbol} up={up} />
                                                     <div className="tx-row-price">
-                                                        <b>₹{fmt(price)}</b>
+                                                        <b>{getCurrSym(w.live || w)}{fmt(price)}</b>
                                                         <span className={up ? "tx-up" : "tx-down"}>{up ? "▲ +" : "▼ "}{pct.toFixed(2)}%</span>
                                                     </div>
                                                 </div>
