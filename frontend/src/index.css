@@ -2534,3 +2534,26 @@ select {
   color: var(--text-secondary);
   letter-spacing: 0.04em;
 }
+
+/* ==========================================================
+   INTERIOR PAGES — UNIFIED FROSTED GLASS POLISH
+   ========================================================== */
+
+.stat-card,
+.glass-card,
+.pro-ticket,
+.modal-content {
+  background: rgba(255, 255, 255, 0.05) !important;
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-top-color: rgba(255, 255, 255, 0.2) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+}
+
+.stat-card:hover {
+  border-color: rgba(79, 156, 255, 0.35) !important;
+  transform: translateY(-1px);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}

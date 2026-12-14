@@ -37,8 +37,8 @@ const Stocks = () => {
     const tabParam = (searchParams.get("tab") || "screener").toLowerCase();
     const activeSubpage =
         tabParam === "overview" ? "OVERVIEW" :
-        tabParam === "sector" ? "SECTOR" :
-        tabParam === "options" ? "OPTIONS" : "SCREENER";
+            tabParam === "sector" ? "SECTOR" :
+                tabParam === "options" ? "OPTIONS" : "SCREENER";
 
     // Live Yahoo Finance stocks state
     const [stocks, setStocks] = useState([]);
@@ -99,7 +99,7 @@ const Stocks = () => {
             .then((res) => {
                 if (Array.isArray(res?.data)) setMarketNews(res.data);
             })
-            .catch(() => {});
+            .catch(() => { });
         getMarketIndices()
             .then((res) => {
                 if (mounted && Array.isArray(res?.data)) setMarketIndices(res.data);
@@ -107,7 +107,7 @@ const Stocks = () => {
             .then((res) => {
                 if (Array.isArray(res?.data)) setIndices(res.data);
             })
-            .catch(() => {});
+            .catch(() => { });
     }, []);
 
     const handleToggleDesk = async (stock, e) => {
@@ -125,7 +125,7 @@ const Stocks = () => {
             if (!stock.stock_id) {
                 await importStock(stock.yahoo_symbol || sym);
             }
-        } catch (_) {}
+        } catch (_) { }
     };
 
     // Fetch live stocks from Yahoo Finance API
@@ -398,7 +398,7 @@ const Stocks = () => {
                             stocks={stocks}
                             indices={marketIndices}
                             marketNews={marketNews}
-                            onOpenStock={(id) => navigate(`/stocks/${id}`)}
+                            onOpenStock={handleOpenStock}
                             onFilterBreadth={(dir) => {
                                 setSearchParams({ tab: "screener" });
                                 setSortBy(dir === "ADV" ? "gainers" : "losers");
@@ -406,7 +406,7 @@ const Stocks = () => {
                         />
                     )}
                     {activeSubpage === "SECTOR" && (
-                        <SectorAnalysisSubpage stocks={stocks} onOpenStock={(id) => navigate(`/stocks/${id}`)} />
+                        <SectorAnalysisSubpage stocks={stocks} onOpenStock={handleOpenStock} />
                     )}
                     {activeSubpage === "OPTIONS" && (
                         <OptionsChainSubpage
@@ -421,297 +421,297 @@ const Stocks = () => {
                     )}
 
                     {activeSubpage === "SCREENER" && (
-                    <>
-                    {/* Market Segment Tabs: All, NIFTY 50, CE/PE */}
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
-                        <div className="pro-tabs" style={{ marginBottom: 0, gap: 8 }}>
-                            {[
-                                { id: "ALL", label: "All Stocks" },
-                                { id: "NIFTY50", label: "NIFTY 50" },
-                                { id: "OPTIONS", label: "CE / PE Options" }
-                            ].map((seg) => (
-                                <button
-                                    key={seg.id}
-                                    type="button"
-                                    className={`pro-tab ${activeSegment === seg.id ? "active" : ""}`}
-                                    style={{ padding: "9px 22px", minWidth: 124, whiteSpace: "nowrap" }}
-                                    onClick={() => {
-                                        setActiveSegment(seg.id);
-                                        setCurrentPage(1);
-                                    }}
-                                >
-                                    {seg.label}
-                                </button>
-                            ))}
-                        </div>
-
-                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                            <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Watchlist:</span>
-                            {[1, 2, 3, 4, 5].map((wNum) => (
-                                <button
-                                    key={wNum}
-                                    type="button"
-                                    onClick={() => setActiveWatchlistNum(wNum)}
-                                    style={{
-                                        padding: "5px 10px",
-                                        fontSize: 12,
-                                        fontWeight: 700,
-                                        borderRadius: 6,
-                                        cursor: "pointer",
-                                        border: activeWatchlistNum === wNum ? "1px solid #3b82f6" : "1px solid var(--border-subtle)",
-                                        background: activeWatchlistNum === wNum ? "#3b82f6" : "var(--bg-surface)",
-                                        color: activeWatchlistNum === wNum ? "#ffffff" : "var(--text-secondary)"
-                                    }}
-                                >
-                                    W{wNum}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="category-filter-pills">
-                        {dynamicCategories.map((cat) => (
-                            <button
-                                key={cat}
-                                type="button"
-                                className={`category-pill ${selectedCategory === cat ? "active" : ""}`}
-                                onClick={() => handleCategoryClick(cat)}
-                            >
-                                {cat}
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className="table-controls-row">
-                        <div className="table-controls-left">
-                            <SearchBar
-                                value={search}
-                                onChange={(val) => setSearch(val)}
-                                placeholder="Search ANY stock on Yahoo Finance (e.g. MRF, AAPL, ZOMATO, RELIANCE)..."
-                            />
-                        </div>
-
-                        <div className="table-controls-right">
-                            {searchingLive && (
-                                <span style={{ fontSize: 12, color: "#60a5fa" }}>Searching Yahoo Finance...</span>
-                            )}
-                            <FilterDropdown
-                                label="Sort by:"
-                                options={sortOptions}
-                                value={sortBy}
-                                onChange={(value) => {
-                                    setSortBy(value);
-                                    setCurrentPage(1);
-                                }}
-                            />
-                        </div>
-                    </div>
-
-                    {deskFeedback && (
-                        <div
-                            style={{
-                                marginBottom: 14,
-                                padding: "10px 14px",
-                                borderRadius: 10,
-                                background: "rgba(212, 175, 55, 0.12)",
-                                border: "1px solid rgba(212, 175, 55, 0.35)",
-                                color: "#f3e5ab",
-                                fontSize: 13,
-                                display: "flex",
-                                justifyContent: "space-between",
-                                alignItems: "center"
-                            }}
-                        >
-                            <span>⚡ {deskFeedback}</span>
-                            <button
-                                type="button"
-                                className="btn-multicolor-sm"
-                                onClick={() => navigate("/dashboard")}
-                            >
-                                Open Trade Desk →
-                            </button>
-                        </div>
-                    )}
-
-                    <div className="dashboard-panel market-panel" style={{ marginTop: 0 }}>
-                        {filteredStocks.length === 0 ? (
-                            <EmptyState
-                                title="No stocks found"
-                                message={`No live equities matched "${search}" on Yahoo Finance.`}
-                                actionText="Reset Search"
-                                onAction={resetFilters}
-                            />
-                        ) : (
-                            <>
-                                <div className="market-table-wrapper">
-                                    <table className="market-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Stock</th>
-                                                <th>Exchange</th>
-                                                <th>Live Price</th>
-                                                <th>Change</th>
-                                                <th>Day High / Low</th>
-                                                <th>Market Cap</th>
-                                                <th style={{ textAlign: "right" }}>Actions</th>
-                                            </tr>
-                                        </thead>
-
-                                        <tbody>
-                                            {paginatedStocks.map((stock) => {
-                                                const change = getNumber(stock.change);
-                                                const changePercent = getNumber(stock.change_percent);
-                                                const isPositive = change >= 0;
-                                                const isSaved = Boolean(watchlistMap[String(stock.symbol || "").toUpperCase()]);
-                                                const currencySymbol = stock.exchange === "NSE" || stock.exchange === "BSE" ? "₹" : "$";
-
-                                                return (
-                                                    <tr
-                                                        key={stock.yahoo_symbol || stock.symbol}
-                                                        className="clickable-stock-row"
-                                                        onClick={() => handleOpenStock(stock)}
-                                                    >
-                                                        <td>
-                                                            <strong>{stock.symbol}</strong>
-                                                            <div style={{ fontSize: 12, color: "#8b92a5" }}>
-                                                                {stock.company_name}
-                                                            </div>
-                                                        </td>
-
-                                                        <td>
-                                                            <span className="stat-card-badge">
-                                                                {stock.exchange}
-                                                            </span>
-                                                        </td>
-
-                                                        <td style={{ fontWeight: 600 }}>
-                                                            {currencySymbol}
-                                                            {getNumber(stock.last_price).toLocaleString("en-IN", {
-                                                                minimumFractionDigits: 2,
-                                                                maximumFractionDigits: 2
-                                                            })}
-                                                        </td>
-
-                                                        <td>
-                                                            <span className={`trend-pill ${isPositive ? "trend-up" : "trend-down"}`}>
-                                                                {isPositive ? "▲ +" : "▼ "}
-                                                                {change.toFixed(2)} ({isPositive ? "+" : ""}
-                                                                {changePercent.toFixed(2)}%)
-                                                            </span>
-                                                        </td>
-
-                                                        <td style={{ fontSize: 13, color: "#8b92a5" }}>
-                                                            {currencySymbol}{getNumber(stock.day_high).toFixed(2)} / {currencySymbol}{getNumber(stock.day_low).toFixed(2)}
-                                                        </td>
-
-                                                        <td style={{ fontSize: 13, color: "#8b92a5" }}>
-                                                            {stock.market_cap || "—"}
-                                                        </td>
-
-                                                        <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
-                                                            <div style={{ display: "inline-flex", gap: 8 }}>
-                                                                <button
-                                                                    type="button"
-                                                                    className={`watchlist-btn ${isSaved ? "active" : ""}`}
-                                                                    style={{ padding: "5px 10px", fontSize: 12 }}
-                                                                    disabled={togglingSymbol === stock.yahoo_symbol}
-                                                                    onClick={(e) => handleToggleWatchlist(stock, e)}
-                                                                    title={isSaved ? "Remove from Watchlist" : "Add to Watchlist"}
-                                                                >
-                                                                    {togglingSymbol === stock.yahoo_symbol
-                                                                        ? "..."
-                                                                        : isSaved ? "★ Saved" : "☆ Watch"}
-                                                                </button>
-
-                                                                <button
-                                                                    type="button"
-                                                                    className="back-button"
-                                                                    style={{ margin: 0, padding: "5px 12px", fontSize: 12 }}
-                                                                    disabled={openingSymbol === stock.yahoo_symbol}
-                                                                    onClick={() => handleOpenStock(stock)}
-                                                                >
-                                                                    {openingSymbol === stock.yahoo_symbol ? "Loading..." : "Trade →"}
-                                                                </button>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
+                        <>
+                            {/* Market Segment Tabs: All, NIFTY 50, CE/PE */}
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
+                                <div className="pro-tabs" style={{ marginBottom: 0, gap: 8 }}>
+                                    {[
+                                        { id: "ALL", label: "All Stocks" },
+                                        { id: "NIFTY50", label: "NIFTY 50" },
+                                        { id: "OPTIONS", label: "CE / PE Options" }
+                                    ].map((seg) => (
+                                        <button
+                                            key={seg.id}
+                                            type="button"
+                                            className={`pro-tab ${activeSegment === seg.id ? "active" : ""}`}
+                                            style={{ padding: "9px 22px", minWidth: 124, whiteSpace: "nowrap" }}
+                                            onClick={() => {
+                                                setActiveSegment(seg.id);
+                                                setCurrentPage(1);
+                                            }}
+                                        >
+                                            {seg.label}
+                                        </button>
+                                    ))}
                                 </div>
 
-                                <div className="pagination-container">
-                                    <span>
-                                        Showing {((currentPage - 1) * itemsPerPage) + 1} -{" "}
-                                        {Math.min(currentPage * itemsPerPage, filteredStocks.length)} of{" "}
-                                        {filteredStocks.length} live stocks
-                                    </span>
-
-                                    <div className="pagination-controls">
-                                        {itemsPerPage < filteredStocks.length && (
-                                            <button
-                                                type="button"
-                                                className="pagination-btn"
-                                                onClick={() => setItemsPerPage((prev) => prev + 15)}
-                                            >
-                                                Load More (+15)
-                                            </button>
-                                        )}
+                                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                    <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Watchlist:</span>
+                                    {[1, 2, 3, 4, 5].map((wNum) => (
                                         <button
-                                            className="pagination-btn"
-                                            disabled={currentPage === 1}
-                                            onClick={() => setCurrentPage((prev) => prev - 1)}
+                                            key={wNum}
+                                            type="button"
+                                            onClick={() => setActiveWatchlistNum(wNum)}
+                                            style={{
+                                                padding: "5px 10px",
+                                                fontSize: 12,
+                                                fontWeight: 700,
+                                                borderRadius: 6,
+                                                cursor: "pointer",
+                                                border: activeWatchlistNum === wNum ? "1px solid #3b82f6" : "1px solid var(--border-subtle)",
+                                                background: activeWatchlistNum === wNum ? "#3b82f6" : "var(--bg-surface)",
+                                                color: activeWatchlistNum === wNum ? "#ffffff" : "var(--text-secondary)"
+                                            }}
                                         >
-                                            Previous
+                                            W{wNum}
                                         </button>
-                                        <span>{currentPage} / {totalPages || 1}</span>
-                                        <button
-                                            className="pagination-btn"
-                                            disabled={currentPage >= totalPages}
-                                            onClick={() => setCurrentPage((prev) => prev + 1)}
-                                        >
-                                            Next
-                                        </button>
-                                    </div>
-                                </div>
-                            </>
-                        )}
-                    </div>
-
-                    {/* Live Market News & Catalysts */}
-                    {marketNews.length > 0 && (
-                        <div className="dashboard-panel" style={{ marginTop: 22 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                                <div>
-                                    <h3 style={{ margin: 0, fontSize: 17 }}>Live Market News &amp; Catalysts</h3>
-                                    <p style={{ color: "var(--text-secondary)", fontSize: 12.5, marginTop: 4 }}>
-                                        Latest market headlines affecting NSE, BSE &amp; global equities
-                                    </p>
+                                    ))}
                                 </div>
                             </div>
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
-                                {marketNews.map((item) => (
-                                    <a
-                                        key={item.uuid}
-                                        href={item.link}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="luxury-news-card"
+
+                            <div className="category-filter-pills">
+                                {dynamicCategories.map((cat) => (
+                                    <button
+                                        key={cat}
+                                        type="button"
+                                        className={`category-pill ${selectedCategory === cat ? "active" : ""}`}
+                                        onClick={() => handleCategoryClick(cat)}
                                     >
-                                        <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text-primary)", lineHeight: 1.45, marginBottom: 6 }}>
-                                            {item.title}
-                                        </div>
-                                        <div style={{ fontSize: 11.5, color: "#d4af37", fontWeight: 600 }}>
-                                            {item.publisher}
-                                            {item.publishedAt ? ` • ${new Date(item.publishedAt).toLocaleDateString("en-IN")}` : ""}
-                                        </div>
-                                    </a>
+                                        {cat}
+                                    </button>
                                 ))}
                             </div>
-                        </div>
-                    )}
-                    </>
+
+                            <div className="table-controls-row">
+                                <div className="table-controls-left">
+                                    <SearchBar
+                                        value={search}
+                                        onChange={(val) => setSearch(val)}
+                                        placeholder="Search ANY stock on Yahoo Finance (e.g. MRF, AAPL, ZOMATO, RELIANCE)..."
+                                    />
+                                </div>
+
+                                <div className="table-controls-right">
+                                    {searchingLive && (
+                                        <span style={{ fontSize: 12, color: "#60a5fa" }}>Searching Yahoo Finance...</span>
+                                    )}
+                                    <FilterDropdown
+                                        label="Sort by:"
+                                        options={sortOptions}
+                                        value={sortBy}
+                                        onChange={(value) => {
+                                            setSortBy(value);
+                                            setCurrentPage(1);
+                                        }}
+                                    />
+                                </div>
+                            </div>
+
+                            {deskFeedback && (
+                                <div
+                                    style={{
+                                        marginBottom: 14,
+                                        padding: "10px 14px",
+                                        borderRadius: 10,
+                                        background: "rgba(212, 175, 55, 0.12)",
+                                        border: "1px solid rgba(212, 175, 55, 0.35)",
+                                        color: "#f3e5ab",
+                                        fontSize: 13,
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        alignItems: "center"
+                                    }}
+                                >
+                                    <span>⚡ {deskFeedback}</span>
+                                    <button
+                                        type="button"
+                                        className="btn-multicolor-sm"
+                                        onClick={() => navigate("/dashboard")}
+                                    >
+                                        Open Trade Desk →
+                                    </button>
+                                </div>
+                            )}
+
+                            <div className="dashboard-panel market-panel" style={{ marginTop: 0 }}>
+                                {filteredStocks.length === 0 ? (
+                                    <EmptyState
+                                        title="No stocks found"
+                                        message={`No live equities matched "${search}" on Yahoo Finance.`}
+                                        actionText="Reset Search"
+                                        onAction={resetFilters}
+                                    />
+                                ) : (
+                                    <>
+                                        <div className="market-table-wrapper">
+                                            <table className="market-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Stock</th>
+                                                        <th>Exchange</th>
+                                                        <th>Live Price</th>
+                                                        <th>Change</th>
+                                                        <th>Day High / Low</th>
+                                                        <th>Market Cap</th>
+                                                        <th style={{ textAlign: "right" }}>Actions</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody>
+                                                    {paginatedStocks.map((stock) => {
+                                                        const change = getNumber(stock.change);
+                                                        const changePercent = getNumber(stock.change_percent);
+                                                        const isPositive = change >= 0;
+                                                        const isSaved = Boolean(watchlistMap[String(stock.symbol || "").toUpperCase()]);
+                                                        const currencySymbol = stock.exchange === "NSE" || stock.exchange === "BSE" ? "₹" : "$";
+
+                                                        return (
+                                                            <tr
+                                                                key={stock.yahoo_symbol || stock.symbol}
+                                                                className="clickable-stock-row"
+                                                                onClick={() => handleOpenStock(stock)}
+                                                            >
+                                                                <td>
+                                                                    <strong>{stock.symbol}</strong>
+                                                                    <div style={{ fontSize: 12, color: "#8b92a5" }}>
+                                                                        {stock.company_name}
+                                                                    </div>
+                                                                </td>
+
+                                                                <td>
+                                                                    <span className="stat-card-badge">
+                                                                        {stock.exchange}
+                                                                    </span>
+                                                                </td>
+
+                                                                <td style={{ fontWeight: 600 }}>
+                                                                    {currencySymbol}
+                                                                    {getNumber(stock.last_price).toLocaleString("en-IN", {
+                                                                        minimumFractionDigits: 2,
+                                                                        maximumFractionDigits: 2
+                                                                    })}
+                                                                </td>
+
+                                                                <td>
+                                                                    <span className={`trend-pill ${isPositive ? "trend-up" : "trend-down"}`}>
+                                                                        {isPositive ? "▲ +" : "▼ "}
+                                                                        {change.toFixed(2)} ({isPositive ? "+" : ""}
+                                                                        {changePercent.toFixed(2)}%)
+                                                                    </span>
+                                                                </td>
+
+                                                                <td style={{ fontSize: 13, color: "#8b92a5" }}>
+                                                                    {currencySymbol}{getNumber(stock.day_high).toFixed(2)} / {currencySymbol}{getNumber(stock.day_low).toFixed(2)}
+                                                                </td>
+
+                                                                <td style={{ fontSize: 13, color: "#8b92a5" }}>
+                                                                    {stock.market_cap || "—"}
+                                                                </td>
+
+                                                                <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                                                                    <div style={{ display: "inline-flex", gap: 8 }}>
+                                                                        <button
+                                                                            type="button"
+                                                                            className={`watchlist-btn ${isSaved ? "active" : ""}`}
+                                                                            style={{ padding: "5px 10px", fontSize: 12 }}
+                                                                            disabled={togglingSymbol === stock.yahoo_symbol}
+                                                                            onClick={(e) => handleToggleWatchlist(stock, e)}
+                                                                            title={isSaved ? "Remove from Watchlist" : "Add to Watchlist"}
+                                                                        >
+                                                                            {togglingSymbol === stock.yahoo_symbol
+                                                                                ? "..."
+                                                                                : isSaved ? "★ Saved" : "☆ Watch"}
+                                                                        </button>
+
+                                                                        <button
+                                                                            type="button"
+                                                                            className="back-button"
+                                                                            style={{ margin: 0, padding: "5px 12px", fontSize: 12 }}
+                                                                            disabled={openingSymbol === stock.yahoo_symbol}
+                                                                            onClick={() => handleOpenStock(stock)}
+                                                                        >
+                                                                            {openingSymbol === stock.yahoo_symbol ? "Loading..." : "Trade →"}
+                                                                        </button>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        <div className="pagination-container">
+                                            <span>
+                                                Showing {((currentPage - 1) * itemsPerPage) + 1} -{" "}
+                                                {Math.min(currentPage * itemsPerPage, filteredStocks.length)} of{" "}
+                                                {filteredStocks.length} live stocks
+                                            </span>
+
+                                            <div className="pagination-controls">
+                                                {itemsPerPage < filteredStocks.length && (
+                                                    <button
+                                                        type="button"
+                                                        className="pagination-btn"
+                                                        onClick={() => setItemsPerPage((prev) => prev + 15)}
+                                                    >
+                                                        Load More (+15)
+                                                    </button>
+                                                )}
+                                                <button
+                                                    className="pagination-btn"
+                                                    disabled={currentPage === 1}
+                                                    onClick={() => setCurrentPage((prev) => prev - 1)}
+                                                >
+                                                    Previous
+                                                </button>
+                                                <span>{currentPage} / {totalPages || 1}</span>
+                                                <button
+                                                    className="pagination-btn"
+                                                    disabled={currentPage >= totalPages}
+                                                    onClick={() => setCurrentPage((prev) => prev + 1)}
+                                                >
+                                                    Next
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+
+                            {/* Live Market News & Catalysts */}
+                            {marketNews.length > 0 && (
+                                <div className="dashboard-panel" style={{ marginTop: 22 }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                                        <div>
+                                            <h3 style={{ margin: 0, fontSize: 17 }}>Live Market News &amp; Catalysts</h3>
+                                            <p style={{ color: "var(--text-secondary)", fontSize: 12.5, marginTop: 4 }}>
+                                                Latest market headlines affecting NSE, BSE &amp; global equities
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+                                        {marketNews.map((item) => (
+                                            <a
+                                                key={item.uuid}
+                                                href={item.link}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="luxury-news-card"
+                                            >
+                                                <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text-primary)", lineHeight: 1.45, marginBottom: 6 }}>
+                                                    {item.title}
+                                                </div>
+                                                <div style={{ fontSize: 11.5, color: "#d4af37", fontWeight: 600 }}>
+                                                    {item.publisher}
+                                                    {item.publishedAt ? ` • ${new Date(item.publishedAt).toLocaleDateString("en-IN")}` : ""}
+                                                </div>
+                                            </a>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </>
                     )}
                 </section>
             </main>

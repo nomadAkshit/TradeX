@@ -36,6 +36,7 @@ const StockDetails = () => {
     const [productType, setProductType] = useState("DELIVERY"); // DELIVERY | INTRADAY
     const [orderMode, setOrderMode] = useState("MARKET"); // MARKET | LIMIT | SL
     const [quantity, setQuantity] = useState(1);
+    const [riskPct, setRiskPct] = useState(1);
     const [limitPrice, setLimitPrice] = useState("");
     const [stopLossPrice, setStopLossPrice] = useState("");
     const [targetPrice, setTargetPrice] = useState("");
@@ -723,6 +724,74 @@ const StockDetails = () => {
                                     Pending Limit & Stop-Loss orders auto-execute when live Yahoo Finance prices cross your trigger.
                                 </p>
                             </div>
+
+                            {/* Position Size & Risk/Reward Calculator */}
+                            {(() => {
+                                const slVal = Number(stopLoss) || Number((activePrice * 0.98).toFixed(2));
+                                const tgtVal = Number(targetPrice) || Number((activePrice * 1.04).toFixed(2));
+                                const riskPerShare = Math.max(0.01, Math.abs(activePrice - slVal));
+                                const rewardPerShare = Math.abs(tgtVal - activePrice);
+                                const rrRatio = (rewardPerShare / riskPerShare).toFixed(2);
+                                const maxRiskInr = (Number(accountBalance || 100000) * Number(riskPct || 1)) / 100;
+                                const recQty = Math.max(1, Math.floor(maxRiskInr / (riskPerShare * fxToInr)));
+                                return (
+                                    <div className="dashboard-panel" style={{ marginTop: 0 }}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                                            <h3 style={{ margin: 0, fontSize: 15 }}>Position Size &amp; R:R Calculator</h3>
+                                            <button
+                                                type="button"
+                                                onClick={() => setQuantity(recQty)}
+                                                style={{
+                                                    padding: "4px 10px",
+                                                    borderRadius: 8,
+                                                    border: "1px solid rgba(59,130,246,0.4)",
+                                                    background: "rgba(59,130,246,0.18)",
+                                                    color: "#60A5FA",
+                                                    fontSize: 11,
+                                                    fontWeight: 700,
+                                                    cursor: "pointer"
+                                                }}
+                                            >
+                                                Apply {recQty} sh
+                                            </button>
+                                        </div>
+                                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 12, marginBottom: 8 }}>
+                                            <span style={{ color: "var(--text-secondary)" }}>Account Risk %</span>
+                                            <div style={{ display: "flex", gap: 6 }}>
+                                                {[0.5, 1, 2, 3].map((r) => (
+                                                    <button
+                                                        key={r}
+                                                        type="button"
+                                                        onClick={() => setRiskPct(r)}
+                                                        style={{
+                                                            padding: "3px 8px",
+                                                            borderRadius: 6,
+                                                            border: "none",
+                                                            background: riskPct === r ? "rgba(59,130,246,0.3)" : "rgba(255,255,255,0.06)",
+                                                            color: riskPct === r ? "#60A5FA" : "var(--text-secondary)",
+                                                            fontSize: 11,
+                                                            fontWeight: 600,
+                                                            cursor: "pointer"
+                                                        }}
+                                                    >
+                                                        {r}%
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 12 }}>
+                                            <div style={{ padding: 8, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+                                                <div style={{ color: "var(--text-secondary)", fontSize: 11 }}>Recommended Qty</div>
+                                                <strong>{recQty} shares</strong>
+                                            </div>
+                                            <div style={{ padding: 8, borderRadius: 10, background: "rgba(255,255,255,0.04)" }}>
+                                                <div style={{ color: "var(--text-secondary)", fontSize: 11 }}>Risk : Reward</div>
+                                                <strong style={{ color: Number(rrRatio) >= 2 ? "var(--green)" : "#F8FAFC" }}>1 : {rrRatio}</strong>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
 
                             <div className="dashboard-panel" style={{ marginTop: 0 }}>
                                 <h3 style={{ margin: "0 0 14px", fontSize: 16 }}>Your Orders for {stock.symbol}</h3>

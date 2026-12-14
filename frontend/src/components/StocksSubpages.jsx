@@ -147,7 +147,7 @@ export const MarketOverviewSubpage = ({ stocks = [], indices = [], marketNews = 
                     ].map((grp) => (
                         <div key={grp.title} className="glass-card" style={{ padding: 16 }}>
                             <h3 style={{ margin: "0 0 15px", fontSize: 15 }}>{grp.title} ({grp.list.length})</h3>
-                            <div style={{ maxHeight: 550, overflowY: "auto", paddingRight: 4 }}>
+                            <div style={{ maxHeight: 550, overflowY: "auto", paddingRight: 10 }}>
                                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                                     <thead>
                                         <tr style={{ color: "var(--text-secondary)", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
