@@ -727,7 +727,7 @@ const StockDetails = () => {
 
                             {/* Position Size & Risk/Reward Calculator */}
                             {(() => {
-                                const slVal = Number(stopLoss) || Number((activePrice * 0.98).toFixed(2));
+                                const slVal = Number(stopLossPrice) || Number((activePrice * 0.98).toFixed(2));
                                 const tgtVal = Number(targetPrice) || Number((activePrice * 1.04).toFixed(2));
                                 const riskPerShare = Math.max(0.01, Math.abs(activePrice - slVal));
                                 const rewardPerShare = Math.abs(tgtVal - activePrice);
