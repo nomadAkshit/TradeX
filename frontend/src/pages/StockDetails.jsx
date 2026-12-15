@@ -732,7 +732,7 @@ const StockDetails = () => {
                                 const riskPerShare = Math.max(0.01, Math.abs(activePrice - slVal));
                                 const rewardPerShare = Math.abs(tgtVal - activePrice);
                                 const rrRatio = (rewardPerShare / riskPerShare).toFixed(2);
-                                const maxRiskInr = (Number(accountBalance || 100000) * Number(riskPct || 1)) / 100;
+                                const maxRiskInr = (Number(walletBalance || 100000) * Number(riskPct || 1)) / 100;
                                 const recQty = Math.max(1, Math.floor(maxRiskInr / (riskPerShare * fxToInr)));
                                 return (
                                     <div className="dashboard-panel" style={{ marginTop: 0 }}>

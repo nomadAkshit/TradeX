@@ -135,8 +135,8 @@ const Stocks = () => {
         const fetchLiveStocks = async (isInitial = false) => {
             try {
                 if (isInitial) {
-                    if (debouncedSearch.length >= 2) setSearchingLive(true);
-                    else setLoading(true);
+                    if (stocks.length === 0 && !debouncedSearch) setLoading(true);
+                    else setSearchingLive(true);
                 }
                 setError(null);
 
