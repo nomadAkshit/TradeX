@@ -862,7 +862,17 @@ const StockDetails = () => {
                                         placeholder={`e.g. ${(currentPrice * 1.02).toFixed(2)}`}
                                         value={alertPrice}
                                         onChange={(e) => setAlertPrice(e.target.value)}
-                                        style={{ flex: 1, minWidth: 110, margin: 0 }}
+                                        style={{
+                                            flex: 1,
+                                            minWidth: 110,
+                                            margin: 0,
+                                            padding: "8px 12px",
+                                            borderRadius: 8,
+                                            background: "var(--bg-input)",
+                                            color: "var(--text-primary)",
+                                            border: "1px solid var(--border-medium)",
+                                            outline: "none"
+                                        }}
                                     />
                                     <button
                                         type="button"

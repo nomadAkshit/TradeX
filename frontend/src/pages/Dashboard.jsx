@@ -358,7 +358,7 @@ const Dashboard = () => {
                                         <button className="tx-btn-primary" onClick={() => navigate("/stocks")}>
                                             Start Trading →
                                         </button>
-                                        <button className="tx-demo" onClick={() => navigate("/stocks")}>
+                                        <button className="tx-demo" onClick={() => window.open("https://www.youtube.com/watch?v=p7HKvqRI_Bo", "_blank", "noopener,noreferrer")}>
                                             <span className="tx-demo-icon">▶</span>
                                             Watch Demo
                                         </button>

@@ -428,7 +428,7 @@ const Stocks = () => {
                                     {[
                                         { id: "ALL", label: "All Stocks" },
                                         { id: "NIFTY50", label: "NIFTY 50" },
-                                        { id: "OPTIONS", label: "CE / PE Options" }
+                                        { id: "OPTIONS", label: "Intraday" }
                                     ].map((seg) => (
                                         <button
                                             key={seg.id}
