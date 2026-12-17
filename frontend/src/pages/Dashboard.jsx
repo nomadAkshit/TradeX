@@ -83,36 +83,73 @@ const genCandles = (seedKey, base, n = 60) => {
 };
 
 const CandleChart = ({ candles }) => {
+    const [activeIdx, setActiveIdx] = useState(null);
     const W = 800, H = 210, VH = 50;
     const min = Math.min(...candles.map((k) => k.l));
     const max = Math.max(...candles.map((k) => k.h));
     const y = (v) => 8 + (1 - (v - min) / (max - min || 1)) * (H - 16);
     const step = (W - 70) / candles.length;
+    const active = activeIdx !== null ? candles[activeIdx] : null;
     return (
-        <svg viewBox={`0 0 ${W} ${H + VH}`} className="tx-chart-svg">
-            {[0, 1, 2, 3].map((i) => {
-                const gy = 8 + (i * (H - 16)) / 3;
-                const val = max - (i * (max - min)) / 3;
-                return (
-                    <g key={i}>
-                        <line x1="0" x2={W - 62} y1={gy} y2={gy} stroke="rgba(255,255,255,0.06)" />
-                        <text x={W - 56} y={gy + 4} fill="#9AA4B2" fontSize="11">{Math.round(val).toLocaleString("en-IN")}</text>
-                    </g>
-                );
-            })}
-            {candles.map((k, i) => {
-                const up = k.c >= k.o;
-                const col = up ? GREEN : RED;
-                const x = 6 + i * step;
-                return (
-                    <g key={i}>
-                        <line x1={x + step * 0.3} x2={x + step * 0.3} y1={y(k.h)} y2={y(k.l)} stroke={col} />
-                        <rect x={x} y={y(Math.max(k.o, k.c))} width={step * 0.6} height={Math.max(2, Math.abs(y(k.o) - y(k.c)))} fill={col} rx="1" />
-                        <rect x={x} y={H + VH - k.v * VH} width={step * 0.6} height={k.v * VH} fill={col} opacity="0.35" />
-                    </g>
-                );
-            })}
-        </svg>
+        <div style={{ position: "relative" }}>
+            {active && (
+                <div
+                    style={{
+                        position: "absolute",
+                        top: 4,
+                        left: 8,
+                        zIndex: 5,
+                        padding: "4px 10px",
+                        borderRadius: 8,
+                        background: "rgba(13, 18, 32, 0.88)",
+                        border: "1px solid rgba(255,255,255,0.14)",
+                        fontSize: 11,
+                        fontFamily: "var(--font-mono)",
+                        display: "flex",
+                        gap: 10
+                    }}
+                >
+                    <span>O: <strong>{fmt(active.o)}</strong></span>
+                    <span style={{ color: GREEN }}>H: <strong>{fmt(active.h)}</strong></span>
+                    <span style={{ color: RED }}>L: <strong>{fmt(active.l)}</strong></span>
+                    <span>C: <strong>{fmt(active.c)}</strong></span>
+                </div>
+            )}
+            <svg viewBox={`0 0 ${W} ${H + VH}`} className="tx-chart-svg" onMouseLeave={() => setActiveIdx(null)}>
+                {[0, 1, 2, 3].map((i) => {
+                    const gy = 8 + (i * (H - 16)) / 3;
+                    const val = max - (i * (max - min)) / 3;
+                    return (
+                        <g key={i}>
+                            <line x1="0" x2={W - 62} y1={gy} y2={gy} stroke="rgba(255,255,255,0.06)" />
+                            <text x={W - 56} y={gy + 4} fill="#9AA4B2" fontSize="11">{Math.round(val).toLocaleString("en-IN")}</text>
+                        </g>
+                    );
+                })}
+                {candles.map((k, i) => {
+                    const up = k.c >= k.o;
+                    const col = up ? GREEN : RED;
+                    const x = 6 + i * step;
+                    const isSel = activeIdx === i;
+                    return (
+                        <g
+                            key={i}
+                            style={{ cursor: "crosshair" }}
+                            onMouseEnter={() => setActiveIdx(i)}
+                            onClick={() => setActiveIdx(i)}
+                        >
+                            {isSel && (
+                                <line x1={x + step * 0.3} x2={x + step * 0.3} y1={0} y2={H + VH} stroke="rgba(96,165,250,0.45)" strokeDasharray="3 3" />
+                            )}
+                            <rect x={x - 2} y={0} width={step} height={H + VH} fill="transparent" />
+                            <line x1={x + step * 0.3} x2={x + step * 0.3} y1={y(k.h)} y2={y(k.l)} stroke={col} />
+                            <rect x={x} y={y(Math.max(k.o, k.c))} width={step * 0.6} height={Math.max(2, Math.abs(y(k.o) - y(k.c)))} fill={col} rx="1" />
+                            <rect x={x} y={H + VH - k.v * VH} width={step * 0.6} height={k.v * VH} fill={col} opacity="0.35" />
+                        </g>
+                    );
+                })}
+            </svg>
+        </div>
     );
 };
 
@@ -336,12 +373,29 @@ const Dashboard = () => {
                         <div className="tx-col">
                             <div className="tx-glass tx-hero">
                                 <div className="tx-hero-glow" />
-                                <img
-                                    src="/assets/bull.png"
-                                    alt=""
+                                <svg
                                     className="tx-hero-img"
-                                    onError={(e) => (e.currentTarget.style.display = "none")}
-                                />
+                                    width="220"
+                                    height="160"
+                                    viewBox="0 0 220 160"
+                                    fill="none"
+                                    aria-hidden="true"
+                                >
+                                    <defs>
+                                        <linearGradient id="heroTrend" x1="0" y1="0" x2="220" y2="160" gradientUnits="userSpaceOnUse">
+                                            <stop stopColor="#2DE2B6" />
+                                            <stop offset="0.5" stopColor="#4F9CFF" />
+                                            <stop offset="1" stopColor="#8B5CF6" />
+                                        </linearGradient>
+                                    </defs>
+                                    <path d="M16 128 L54 96 L86 108 L128 54 L158 68 L202 22" stroke="url(#heroTrend)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+                                    <circle cx="202" cy="22" r="6" fill="#2DE2B6" />
+                                    <rect x="34" y="108" width="10" height="32" rx="3" fill="#2ED573" fillOpacity="0.45" />
+                                    <rect x="70" y="92" width="10" height="48" rx="3" fill="#FF4D5E" fillOpacity="0.45" />
+                                    <rect x="108" y="68" width="10" height="72" rx="3" fill="#2ED573" fillOpacity="0.55" />
+                                    <rect x="144" y="52" width="10" height="88" rx="3" fill="#2ED573" fillOpacity="0.7" />
+                                    <rect x="180" y="34" width="10" height="106" rx="3" fill="#4F9CFF" fillOpacity="0.6" />
+                                </svg>
                                 <div className="tx-hero-body">
                                     <span className="tx-welcome">Welcome back, {userName} 👋</span>
                                     <h1 className="tx-title">

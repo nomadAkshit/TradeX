@@ -45,10 +45,11 @@ const Register = () => {
             newErrors.email = "Please enter a valid email address";
         }
 
+        const strongPwd = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
         if (!form.password) {
             newErrors.password = "Password is required";
-        } else if (form.password.length < 8) {
-            newErrors.password = "Password must be at least 8 characters";
+        } else if (!strongPwd.test(form.password)) {
+            newErrors.password = "Password must be 8+ chars with uppercase, lowercase, number, and special character";
         }
 
         if (!form.confirmPassword) {
