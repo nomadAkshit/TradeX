@@ -16,8 +16,7 @@ import { getWatchlist, addToWatchlist, removeFromWatchlist } from "../api/watchl
 import { getDeskSymbols, addDeskSymbol, removeDeskSymbol } from "../utils/tradeDeskStorage";
 import {
     MarketOverviewSubpage,
-    SectorAnalysisSubpage,
-    OptionsChainSubpage
+    SectorAnalysisSubpage
 } from "../components/StocksSubpages";
 
 const NIFTY_50_SET = new Set([
