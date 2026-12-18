@@ -442,58 +442,85 @@ const Settings = () => {
                                         )}
                                     </form>
 
-                                    <div className="dashboard-panel" style={{ marginTop: 0 }}>
-                                        <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>Your Price Alerts ({alerts.length})</h3>
+                                    <div className="dashboard-panel glass-card" style={{ marginTop: 0, padding: 20 }}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                                            <h3 style={{ margin: 0, fontSize: 16 }}>Your Price Alerts ({alerts.length})</h3>
+                                            <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                                                {alerts.filter((a) => a.status === "ACTIVE").length} Active
+                                            </span>
+                                        </div>
                                         {alerts.length === 0 ? (
                                             <p style={{ color: "#64748b", fontSize: 13 }}>No price alerts created yet.</p>
                                         ) : (
-                                            <div className="table-responsive">
-                                                <table className="data-table">
+                                            <div className="table-responsive" style={{ width: "100%" }}>
+                                                <table className="data-table" style={{ width: "100%", borderCollapse: "collapse" }}>
                                                     <thead>
-                                                        <tr>
-                                                            <th>Symbol</th>
-                                                            <th>Condition</th>
-                                                            <th>Target</th>
-                                                            <th>Live Price</th>
-                                                            <th>Status</th>
-                                                            <th>Action</th>
+                                                        <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
+                                                            <th style={{ padding: "10px 12px", textAlign: "left" }}>Symbol</th>
+                                                            <th style={{ padding: "10px 12px", textAlign: "left" }}>Condition</th>
+                                                            <th style={{ padding: "10px 12px", textAlign: "right" }}>Target</th>
+                                                            <th style={{ padding: "10px 12px", textAlign: "right" }}>Live Price</th>
+                                                            <th style={{ padding: "10px 12px", textAlign: "right" }}>Distance</th>
+                                                            <th style={{ padding: "10px 12px", textAlign: "center" }}>Status</th>
+                                                            <th style={{ padding: "10px 12px", textAlign: "right" }}>Action</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
-                                                        {alerts.map((a) => (
-                                                            <tr key={a.id}>
-                                                                <td style={{ fontWeight: 600 }}>{a.symbol}</td>
-                                                                <td>{a.condition}</td>
-                                                                <td className="mono-num">₹{Number(a.target_price).toFixed(2)}</td>
-                                                                <td className="mono-num">{a.current_price ? `₹${Number(a.current_price).toFixed(2)}` : "—"}</td>
-                                                                <td>
-                                                                    <span className={`status-pill status-${a.status === "TRIGGERED" ? "executed" : a.status === "ACTIVE" ? "pending" : "cancelled"}`}>
-                                                                        {a.status}
-                                                                    </span>
-                                                                </td>
-                                                                <td>
-                                                                    {a.status === "ACTIVE" ? (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => handleCancelAlert(a.id)}
-                                                                            style={{
-                                                                                background: "rgba(239,68,68,0.15)",
-                                                                                color: "#ef4444",
-                                                                                border: "1px solid rgba(239,68,68,0.3)",
-                                                                                borderRadius: 6,
-                                                                                padding: "4px 10px",
-                                                                                cursor: "pointer",
-                                                                                fontSize: 12
-                                                                            }}
-                                                                        >
-                                                                            Cancel
-                                                                        </button>
-                                                                    ) : (
-                                                                        <span style={{ color: "#64748b", fontSize: 12 }}>—</span>
-                                                                    )}
-                                                                </td>
-                                                            </tr>
-                                                        ))}
+                                                        {alerts.map((a) => {
+                                                            const tgt = Number(a.target_price || 0);
+                                                            const cur = Number(a.current_price || 0);
+                                                            const distPct = cur > 0 ? ((tgt - cur) / cur) * 100 : null;
+                                                            const isAbove = a.condition === "ABOVE";
+                                                            return (
+                                                                <tr key={a.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                                                                    <td style={{ padding: "12px", fontWeight: 700 }}>{a.symbol}</td>
+                                                                    <td style={{ padding: "12px" }}>
+                                                                        <span style={{
+                                                                            padding: "3px 9px",
+                                                                            borderRadius: 999,
+                                                                            fontSize: 11,
+                                                                            fontWeight: 700,
+                                                                            background: isAbove ? "rgba(34,197,94,0.16)" : "rgba(239,68,68,0.16)",
+                                                                            color: isAbove ? "#4ade80" : "#f87171"
+                                                                        }}>
+                                                                            {isAbove ? "▲ ABOVE" : "▼ BELOW"}
+                                                                        </span>
+                                                                    </td>
+                                                                    <td className="mono-num" style={{ padding: "12px", textAlign: "right", fontWeight: 600 }}>₹{tgt.toFixed(2)}</td>
+                                                                    <td className="mono-num" style={{ padding: "12px", textAlign: "right" }}>{cur ? `₹${cur.toFixed(2)}` : "—"}</td>
+                                                                    <td className="mono-num" style={{ padding: "12px", textAlign: "right", fontSize: 12, color: "var(--text-secondary)" }}>
+                                                                        {distPct !== null ? `${distPct >= 0 ? "+" : ""}${distPct.toFixed(2)}%` : "—"}
+                                                                    </td>
+                                                                    <td style={{ padding: "12px", textAlign: "center" }}>
+                                                                        <span className={`status-pill status-${a.status === "TRIGGERED" ? "executed" : a.status === "ACTIVE" ? "pending" : "cancelled"}`}>
+                                                                            {a.status}
+                                                                        </span>
+                                                                    </td>
+                                                                    <td style={{ padding: "12px", textAlign: "right" }}>
+                                                                        {a.status === "ACTIVE" ? (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => handleCancelAlert(a.id)}
+                                                                                style={{
+                                                                                    background: "rgba(239,68,68,0.15)",
+                                                                                    color: "#ef4444",
+                                                                                    border: "1px solid rgba(239,68,68,0.35)",
+                                                                                    borderRadius: 8,
+                                                                                    padding: "5px 12px",
+                                                                                    cursor: "pointer",
+                                                                                    fontSize: 12,
+                                                                                    fontWeight: 600
+                                                                                }}
+                                                                            >
+                                                                                Cancel
+                                                                            </button>
+                                                                        ) : (
+                                                                            <span style={{ color: "#64748b", fontSize: 12 }}>—</span>
+                                                                        )}
+                                                                    </td>
+                                                                </tr>
+                                                            );
+                                                        })}
                                                     </tbody>
                                                 </table>
                                             </div>
