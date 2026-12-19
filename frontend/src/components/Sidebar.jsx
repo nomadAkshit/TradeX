@@ -27,6 +27,11 @@ const Sidebar = () => {
 
     return (
         <aside className="sidebar">
+            <div className="mac-traffic-lights" aria-hidden="true">
+                <span className="mac-dot mac-dot-red" />
+                <span className="mac-dot mac-dot-yellow" />
+                <span className="mac-dot mac-dot-green" />
+            </div>
             <h2 className="brand">Trade<span>X</span></h2>
 
             <p className="sidebar-label">MENU</p>
