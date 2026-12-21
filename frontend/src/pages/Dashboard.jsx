@@ -790,6 +790,70 @@ const Dashboard = () => {
                         </div>
                     </div>
 
+                    {/* ============ TRADER MILESTONES & MARKET WISDOM ============ */}
+                    {(() => {
+                        const quotes = [
+                            "The stock market is a device for transferring money from the impatient to the patient. — Warren Buffett",
+                            "Risk comes from not knowing what you're doing. — Warren Buffett",
+                            "Cut your losses short and let your winners run. — David Ricardo",
+                            "In investing, what is comfortable is rarely profitable. — Robert Arnott"
+                        ];
+                        const dailyQuote = quotes[new Date().getDate() % quotes.length];
+                        const badges = [
+                            { title: "First Trade", desc: "Execute 1 order", unlocked: orders.length >= 1, icon: "🚀" },
+                            { title: "Diversified", desc: "Hold 5+ stocks", unlocked: holdings.length >= 5, icon: "📊" },
+                            { title: "Active Trader", desc: "25+ orders placed", unlocked: orders.length >= 25, icon: "⚡" },
+                            { title: "Market Veteran", desc: "100+ orders placed", unlocked: orders.length >= 100, icon: "🏆" }
+                        ];
+                        const unlockedCount = badges.filter((b) => b.unlocked).length;
+                        return (
+                            <div className="tx-glass" style={{ marginTop: 4 }}>
+                                <div className="tx-card-head">
+                                    <h3>Trader Milestones ({unlockedCount}/{badges.length} Unlocked)</h3>
+                                    <span style={{ fontSize: 12, color: "#60A5FA", fontWeight: 600 }}>
+                                        Level {1 + unlockedCount} Trader
+                                    </span>
+                                </div>
+                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginBottom: 14 }}>
+                                    {badges.map((b) => (
+                                        <div
+                                            key={b.title}
+                                            style={{
+                                                padding: "10px 12px",
+                                                borderRadius: 12,
+                                                background: b.unlocked ? "rgba(46, 213, 115, 0.1)" : "rgba(255, 255, 255, 0.03)",
+                                                border: `1px solid ${b.unlocked ? "rgba(46, 213, 115, 0.35)" : "rgba(255, 255, 255, 0.08)"}`,
+                                                opacity: b.unlocked ? 1 : 0.55,
+                                                display: "flex",
+                                                alignItems: "center",
+                                                gap: 10
+                                            }}
+                                        >
+                                            <span style={{ fontSize: 20 }}>{b.icon}</span>
+                                            <div>
+                                                <div style={{ fontSize: 13, fontWeight: 700 }}>{b.title}</div>
+                                                <div style={{ fontSize: 11, color: "#9AA4B2" }}>{b.desc}</div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div
+                                    style={{
+                                        padding: "10px 14px",
+                                        borderRadius: 10,
+                                        background: "rgba(59, 130, 246, 0.08)",
+                                        borderLeft: "3px solid #4F9CFF",
+                                        fontSize: 12.5,
+                                        color: "#CBD5E1",
+                                        fontStyle: "italic"
+                                    }}
+                                >
+                                    💡 {dailyQuote}
+                                </div>
+                            </div>
+                        );
+                    })()}
+
                     {/* ============ NEWS ============ */}
                     {marketNews.length > 0 && (
                         <div className="tx-glass tx-mt">

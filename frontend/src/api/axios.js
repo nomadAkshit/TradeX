@@ -6,7 +6,7 @@ const resolveBaseUrl = () => {
         const clean = envUrl.replace(/\/+$/, "");
         return clean.endsWith("/api") ? clean : `${clean}/api`;
     }
-    return import.meta.env.PROD ? "/api" : "http://localhost:3000/api";
+    return "/api";
 };
 
 // Central Axios instance for all TradeX API requests
