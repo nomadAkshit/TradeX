@@ -22,7 +22,24 @@ const CommandPalette = () => {
     const [liveStocks, setLiveStocks] = useState([]);
     const [searching, setSearching] = useState(false);
     const [selectedIdx, setSelectedIdx] = useState(0);
+    const [listening, setListening] = useState(false);
     const inputRef = useRef(null);
+
+    const startVoiceSearch = () => {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) return;
+        const rec = new SpeechRec();
+        rec.lang = "en-US";
+        rec.interimResults = false;
+        setListening(true);
+        rec.onresult = (e) => {
+            const transcript = e.results?.[0]?.[0]?.transcript || "";
+            if (transcript) setQuery(transcript.replace(/[.,!?]+$/, ""));
+        };
+        rec.onend = () => setListening(false);
+        rec.onerror = () => setListening(false);
+        rec.start();
+    };
 
     useEffect(() => {
         const onKeyDown = (e) => {
@@ -164,6 +181,24 @@ const CommandPalette = () => {
                         }}
                     />
                     {searching && <span style={{ fontSize: 11, color: "#60A5FA" }}>Searching...</span>}
+                    {(window.SpeechRecognition || window.webkitSpeechRecognition) && (
+                        <button
+                            type="button"
+                            onClick={startVoiceSearch}
+                            title="Voice Search (speak a stock or page)"
+                            style={{
+                                background: listening ? "rgba(239,68,68,0.22)" : "rgba(255,255,255,0.08)",
+                                border: `1px solid ${listening ? "#ef4444" : "rgba(255,255,255,0.14)"}`,
+                                borderRadius: 8,
+                                padding: "3px 8px",
+                                color: listening ? "#fca5a5" : "#F8FAFC",
+                                cursor: "pointer",
+                                fontSize: 12
+                            }}
+                        >
+                            {listening ? "● Listening" : "🎤"}
+                        </button>
+                    )}
                     <kbd style={{ fontSize: 11, padding: "3px 7px", borderRadius: 6, background: "rgba(255,255,255,0.08)", color: "#94A3B8" }}>ESC</kbd>
                 </div>
 

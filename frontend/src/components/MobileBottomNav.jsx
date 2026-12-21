@@ -16,9 +16,22 @@ const MobileBottomNav = () => {
                     key={item.path}
                     to={item.path}
                     end={item.path === "/dashboard"}
-                    className={({ isActive }) => `mobile-nav-item ${isActive ? "active" : ""}`}
+                    style={({ isActive }) => ({
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 2,
+                        textDecoration: "none",
+                        color: isActive ? "#60A5FA" : "#94A3B8",
+                        fontSize: 10.5,
+                        fontWeight: isActive ? 700 : 500,
+                        padding: "4px 8px",
+                        borderRadius: 10,
+                        background: isActive ? "rgba(59, 130, 246, 0.16)" : "transparent"
+                    })}
                 >
-                    <span className="mobile-nav-icon">{item.icon}</span>
+                    <span style={{ fontSize: 16, lineHeight: 1 }}>{item.icon}</span>
                     <span>{item.name}</span>
                 </NavLink>
             ))}

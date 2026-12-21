@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import MobileBottomNav from "./MobileBottomNav";
 
 const STOCK_SUBPAGES = [
     { name: "Stock Screener", tab: "screener" },
@@ -26,6 +27,7 @@ const Sidebar = () => {
     const currentTab = new URLSearchParams(location.search).get("tab") || "screener";
 
     return (
+        <>
         <aside className="sidebar">
             <div className="mac-traffic-lights" aria-hidden="true">
                 <span className="mac-dot mac-dot-red" />
@@ -106,6 +108,8 @@ const Sidebar = () => {
                 Paper Trading Platform
             </div>
         </aside>
+        <MobileBottomNav />
+        </>
     );
 };
 

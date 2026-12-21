@@ -17,6 +17,7 @@ const Navbar = () => {
     const [notifTab, setNotifTab] = useState("ALERTS"); // ALERTS | MOVERS | NEWS
     const [unreadCount, setUnreadCount] = useState(0);
     const [showNotifs, setShowNotifs] = useState(false);
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
     useEffect(() => {
         if (!user) return;
@@ -107,11 +108,20 @@ const Navbar = () => {
 
                 <div className="navbar-actions" style={{ position: "relative" }}>
                     <span
-                        className={`market-status-pill ${marketOpen ? "is-open" : "is-closed"}`}
+                        className={`market-status-pill desktop-only-nav ${marketOpen ? "is-open" : "is-closed"}`}
                         title="NSE / BSE Regular Session (09:15 – 15:30 IST)"
                     >
                         ● {marketOpen ? "MARKET OPEN" : "MARKET CLOSED"}
                     </span>
+                    <button
+                        type="button"
+                        className="back-button mobile-menu-btn"
+                        style={{ margin: 0, fontSize: 16, padding: "6px 10px" }}
+                        onClick={() => setMobileMenuOpen((v) => !v)}
+                        aria-label="Open Navigation Menu"
+                    >
+                        {mobileMenuOpen ? "✕" : "☰"}
+                    </button>
                     <button
                         type="button"
                         className="back-button"
@@ -301,7 +311,7 @@ const Navbar = () => {
 
                     <button
                         type="button"
-                        className="back-button"
+                        className="back-button desktop-only-nav"
                         style={{ margin: 0 }}
                         onClick={() => navigate("/wallet")}
                     >
@@ -309,6 +319,7 @@ const Navbar = () => {
                     </button>
 
                     <div
+                        className="desktop-only-nav"
                         onClick={() => navigate("/settings")}
                         title="Edit Profile & Settings"
                         style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}
@@ -323,13 +334,88 @@ const Navbar = () => {
                     </div>
 
                     <button
-                        className="logout-button"
+                        className="logout-button desktop-only-nav"
                         onClick={handleLogout}
                         disabled={loading}
                     >
                         {loading ? "Logging out..." : "Logout"}
                     </button>
                 </div>
+
+                {mobileMenuOpen && (
+                    <div
+                        style={{
+                            position: "fixed",
+                            top: 86,
+                            left: 12,
+                            right: 12,
+                            zIndex: 95,
+                            background: "rgba(12, 16, 28, 0.96)",
+                            backdropFilter: "blur(28px)",
+                            border: "1px solid rgba(255,255,255,0.14)",
+                            borderRadius: 18,
+                            padding: 12,
+                            boxShadow: "0 20px 60px rgba(0,0,0,0.7)",
+                            display: "grid",
+                            gridTemplateColumns: "1fr 1fr",
+                            gap: 8
+                        }}
+                    >
+                        {[
+                            { label: "Dashboard", path: "/dashboard" },
+                            { label: "Stock Screener", path: "/stocks?tab=screener" },
+                            { label: "Market Overview", path: "/stocks?tab=overview" },
+                            { label: "Portfolio", path: "/portfolio" },
+                            { label: "Watchlist", path: "/watchlist" },
+                            { label: "Orders", path: "/orders" },
+                            { label: "Wallet", path: "/wallet" },
+                            { label: "Transactions", path: "/transactions" },
+                            { label: "Settings", path: "/settings" }
+                        ].map((item) => (
+                            <button
+                                key={item.path}
+                                type="button"
+                                onClick={() => {
+                                    setMobileMenuOpen(false);
+                                    navigate(item.path);
+                                }}
+                                style={{
+                                    padding: "10px 12px",
+                                    borderRadius: 10,
+                                    border: "1px solid rgba(255,255,255,0.08)",
+                                    background: "rgba(255,255,255,0.04)",
+                                    color: "#F8FAFC",
+                                    fontSize: 13,
+                                    fontWeight: 600,
+                                    textAlign: "left",
+                                    cursor: "pointer"
+                                }}
+                            >
+                                {item.label}
+                            </button>
+                        ))}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setMobileMenuOpen(false);
+                                handleLogout();
+                            }}
+                            style={{
+                                padding: "10px 12px",
+                                borderRadius: 10,
+                                border: "1px solid rgba(239,68,68,0.35)",
+                                background: "rgba(239,68,68,0.14)",
+                                color: "#fca5a5",
+                                fontSize: 13,
+                                fontWeight: 700,
+                                textAlign: "left",
+                                cursor: "pointer"
+                            }}
+                        >
+                            Logout
+                        </button>
+                    </div>
+                )}
 
                 {error && <p className="error-message">{error}</p>}
             </header>

@@ -9,6 +9,7 @@ import ErrorMessage from "../components/ErrorMessage";
 
 import { getMarketPriceByStockId, getStockPriceHistory, getStockInsights } from "../api/market.api";
 import { buyStock, sellStock, getOrders } from "../api/order.api";
+import { playTradeChime } from "../utils/soundFx";
 import { getWatchlist, addToWatchlist, removeFromWatchlist } from "../api/watchlist.api";
 import { createPriceAlert } from "../api/alert.api";
 import { getAccount } from "../api/account.api";
@@ -306,6 +307,7 @@ const StockDetails = () => {
             };
 
             const res = type === "BUY" ? await buyStock(payload) : await sellStock(payload);
+            playTradeChime(type);
 
             if (res?.data?.remainingBalance !== undefined) {
                 setWalletBalance(Number(res.data.remainingBalance));

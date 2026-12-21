@@ -2632,3 +2632,115 @@ aside.sidebar {
     display: none;
   }
 }
+
+/* ==========================================================
+   LUXURY MOBILE RESPONSIVE SYSTEM (<= 768px)
+   ========================================================== */
+
+@media (max-width: 768px) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
+  .dashboard-layout {
+    flex-direction: column;
+  }
+
+  aside.sidebar {
+    display: none !important;
+  }
+
+  .dashboard-main {
+    margin-left: 0 !important;
+    width: 100% !important;
+  }
+
+  .dashboard-content {
+    padding: 12px 12px 92px 12px !important;
+  }
+
+  .navbar {
+    padding: 10px 14px !important;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .tx-hero {
+    padding: 20px 18px !important;
+  }
+
+  .tx-hero-img {
+    display: none !important;
+  }
+
+  .tx-overview {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+
+  .tx-quick {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+
+  .table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mobile-bottom-nav {
+    display: flex !important;
+    position: fixed;
+    bottom: 10px;
+    left: 12px;
+    right: 12px;
+    z-index: 90;
+    justify-content: space-around;
+    align-items: center;
+    padding: 8px 6px;
+    border-radius: 18px;
+    background: rgba(12, 16, 28, 0.88);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  }
+}
+
+.mobile-bottom-nav,
+.mobile-menu-btn {
+  display: none !important;
+}
+
+@media (max-width: 768px) {
+  .desktop-only-nav {
+    display: none !important;
+  }
+
+  .mobile-menu-btn {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .navbar {
+    flex-wrap: nowrap !important;
+    justify-content: space-between !important;
+  }
+
+  .navbar-user h3 {
+    font-size: 15px !important;
+    margin: 0 !important;
+  }
+
+  .navbar-user p {
+    font-size: 11px !important;
+  }
+
+  .pro-tabs,
+  .filter-pills {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    flex-wrap: nowrap !important;
+  }
+}
