@@ -3,6 +3,7 @@ import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import MarketTickerBar from "./MarketTickerBar";
 import { getNotifications, markNotificationsRead } from "../api/alert.api";
+import { sendBrowserNotification } from "../utils/pushNotifications";
 
 const Navbar = () => {
     const { user, logout } = useAuth();
@@ -21,14 +22,25 @@ const Navbar = () => {
         if (!user) return;
         let mounted = true;
 
+        let prevUnread = null;
         const fetchNotifs = async () => {
             try {
                 const res = await getNotifications();
                 if (mounted && res) {
-                    setNotifications(Array.isArray(res.data) ? res.data : []);
+                    const list = Array.isArray(res.data) ? res.data : [];
+                    const nextUnread = Number(res.unreadCount || 0);
+                    if (prevUnread !== null && nextUnread > prevUnread && list[0]) {
+                        sendBrowserNotification(
+                            "TradeX Alert",
+                            list[0].message || list[0].title || "New price alert or order update",
+                            "/settings"
+                        );
+                    }
+                    prevUnread = nextUnread;
+                    setNotifications(list);
                     setMarketNews(Array.isArray(res.news) ? res.news : []);
                     setMarketMovers(Array.isArray(res.movers) ? res.movers : []);
-                    setUnreadCount(Number(res.unreadCount || 0));
+                    setUnreadCount(nextUnread);
                 }
             } catch (_) {}
         };

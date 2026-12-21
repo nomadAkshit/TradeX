@@ -1,0 +1,9 @@
+{
+  "name": "TradeX — Paper Trading Terminal",
+  "short_name": "TradeX",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#07090f",
+  "theme_color": "#07090f",
+  "description": "Live NSE, BSE & Global Paper Trading Terminal"
+}

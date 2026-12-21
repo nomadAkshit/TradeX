@@ -20,10 +20,12 @@ import Register from "./pages/Register";
 import VerifyEmail from "./pages/VerifyEmail";
 import ResetPassword from "./pages/ResetPassword";
 import Settings from "./pages/Settings";
+import CommandPalette from "./components/CommandPalette";
 
 function App() {
     return (
         <BrowserRouter>
+            <CommandPalette />
             <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/login" element={<Login />} />

@@ -8,7 +8,8 @@ import ErrorMessage from "../components/ErrorMessage";
 
 import { getAccount } from "../api/account.api";
 import { getPortfolio } from "../api/portfolio.api";
-import { getMarketPrices, getMarketNews, getStockPriceHistory, getMarketIndices } from "../api/market.api";
+import { getMarketPrices, getMarketNews, getStockPriceHistory, getMarketIndices, getLiveYahooStocks } from "../api/market.api";
+import { importStock } from "../api/stock.api";
 import { getOrders } from "../api/order.api";
 import { getTransactions } from "../api/transaction.api";
 import { getWatchlist } from "../api/watchlist.api";
@@ -204,6 +205,49 @@ const Dashboard = () => {
     const [chartTab, setChartTab] = useState("NIFTY 50");
     const [liveCandles, setLiveCandles] = useState(null);
     const [selectedWatchlist, setSelectedWatchlist] = useState(1);
+    const [dashSearch, setDashSearch] = useState("");
+    const [dashResults, setDashResults] = useState([]);
+    const [dashSearching, setDashSearching] = useState(false);
+
+    useEffect(() => {
+        const q = dashSearch.trim();
+        if (q.length < 2) {
+            setDashResults([]);
+            return;
+        }
+        let active = true;
+        setDashSearching(true);
+        const t = setTimeout(() => {
+            getLiveYahooStocks(q)
+                .then((res) => {
+                    if (!active) return;
+                    setDashResults(Array.isArray(res?.data) ? res.data.slice(0, 6) : []);
+                })
+                .catch(() => active && setDashResults([]))
+                .finally(() => active && setDashSearching(false));
+        }, 250);
+        return () => {
+            active = false;
+            clearTimeout(t);
+        };
+    }, [dashSearch]);
+
+    const handleOpenSearchedStock = async (s) => {
+        setDashSearch("");
+        setDashResults([]);
+        if (s.stock_id || s.id) {
+            navigate(`/stocks/${s.stock_id || s.id}`);
+            return;
+        }
+        try {
+            const res = await importStock(s.yahoo_symbol || s.symbol);
+            const id = res?.data?.id || res?.data?.stock_id || res?.id;
+            if (id) navigate(`/stocks/${id}`);
+            else navigate(`/stocks?search=${encodeURIComponent(s.symbol || "")}`);
+        } catch (_) {
+            navigate(`/stocks?search=${encodeURIComponent(s.symbol || "")}`);
+        }
+    };
 
     const fetchDashboardData = async (isInitial = false) => {
         try {
@@ -368,6 +412,93 @@ const Dashboard = () => {
                 <Navbar />
 
                 <section className="dashboard-content tx-root">
+                    {/* Live Stock Search Bar */}
+                    <div style={{ position: "relative" }}>
+                        <div
+                            className="tx-glass"
+                            style={{
+                                padding: "10px 16px",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 10,
+                                borderRadius: 14
+                            }}
+                        >
+                            <span style={{ color: "#60A5FA", fontSize: 15 }}>⌕</span>
+                            <input
+                                type="text"
+                                value={dashSearch}
+                                onChange={(e) => setDashSearch(e.target.value)}
+                                placeholder="Search any stock on Yahoo Finance (e.g. RELIANCE, TCS, AAPL, MRF)..."
+                                style={{
+                                    flex: 1,
+                                    background: "transparent",
+                                    border: "none",
+                                    outline: "none",
+                                    color: "#F8FAFC",
+                                    fontSize: 13.5
+                                }}
+                            />
+                            {dashSearching && <span style={{ fontSize: 11.5, color: "#60A5FA" }}>Searching...</span>}
+                            {dashSearch && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setDashSearch(""); setDashResults([]); }}
+                                    style={{ background: "none", border: "none", color: "#9AA4B2", cursor: "pointer", fontSize: 13 }}
+                                >
+                                    ✕
+                                </button>
+                            )}
+                        </div>
+                        {dashResults.length > 0 && (
+                            <div
+                                style={{
+                                    position: "absolute",
+                                    top: "calc(100% + 6px)",
+                                    left: 0,
+                                    right: 0,
+                                    zIndex: 50,
+                                    background: "rgba(13, 18, 32, 0.96)",
+                                    backdropFilter: "blur(24px)",
+                                    border: "1px solid rgba(255,255,255,0.14)",
+                                    borderRadius: 14,
+                                    padding: 6,
+                                    boxShadow: "0 20px 50px rgba(0,0,0,0.6)"
+                                }}
+                            >
+                                {dashResults.map((s) => {
+                                    const pct = Number(s.change_percent ?? s.changePercent ?? 0);
+                                    const up = pct >= 0;
+                                    return (
+                                        <div
+                                            key={s.yahoo_symbol || s.symbol}
+                                            onClick={() => handleOpenSearchedStock(s)}
+                                            style={{
+                                                display: "flex",
+                                                justifyContent: "space-between",
+                                                alignItems: "center",
+                                                padding: "9px 12px",
+                                                borderRadius: 10,
+                                                cursor: "pointer"
+                                            }}
+                                        >
+                                            <div>
+                                                <strong style={{ fontSize: 13, color: "#F8FAFC" }}>{s.symbol}</strong>
+                                                <span style={{ fontSize: 12, color: "#9AA4B2", marginLeft: 8 }}>{s.company_name || s.name}</span>
+                                            </div>
+                                            <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12.5 }}>
+                                                <span style={{ fontFamily: "var(--font-mono)" }}>{getCurrSym(s)}{fmt(s.last_price ?? s.price)}</span>
+                                                <span style={{ color: up ? GREEN : RED, fontWeight: 700 }}>
+                                                    {up ? "+" : ""}{pct.toFixed(2)}%
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+
                     <div className="tx-top">
                         {/* ============ LEFT: hero + chart ============ */}
                         <div className="tx-col">

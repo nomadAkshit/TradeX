@@ -6,6 +6,11 @@ import { useAuth } from "../context/AuthContext";
 import { updateProfile, changePassword } from "../api/auth.api";
 import { getAccount, resetAccount } from "../api/account.api";
 import { getAlerts, createPriceAlert, cancelPriceAlert } from "../api/alert.api";
+import {
+    getNotificationPermission,
+    requestNotificationPermission,
+    sendBrowserNotification
+} from "../utils/pushNotifications";
 import { getAllStocks } from "../api/stock.api";
 
 const Settings = () => {
@@ -441,6 +446,48 @@ const Settings = () => {
                                             </p>
                                         )}
                                     </form>
+
+                                    <div className="dashboard-panel glass-card" style={{ marginTop: 0, padding: 18, marginBottom: 16 }}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+                                            <div>
+                                                <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>Browser Push Notifications</h3>
+                                                <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-secondary)" }}>
+                                                    Receive real-time OS alerts when your Price Alerts or Limit/SL orders trigger.
+                                                    {" "}Status: <strong style={{ color: "#F8FAFC", textTransform: "uppercase" }}>{getNotificationPermission()}</strong>
+                                                </p>
+                                            </div>
+                                            <div style={{ display: "flex", gap: 10 }}>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-primary"
+                                                    style={{ padding: "8px 14px", fontSize: 12.5 }}
+                                                    onClick={async () => {
+                                                        const perm = await requestNotificationPermission();
+                                                        if (perm === "granted") {
+                                                            sendBrowserNotification("TradeX Notifications Enabled", "You will now receive live price alert & order notifications.", "/settings");
+                                                        }
+                                                    }}
+                                                >
+                                                    {getNotificationPermission() === "granted" ? "✓ Notifications Active" : "Enable Push Notifications"}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => sendBrowserNotification("TradeX Test Alert", "NIFTY 50 & Price Alerts are connected.", "/dashboard")}
+                                                    style={{
+                                                        padding: "8px 14px",
+                                                        borderRadius: 8,
+                                                        border: "1px solid rgba(255,255,255,0.16)",
+                                                        background: "rgba(255,255,255,0.06)",
+                                                        color: "#F8FAFC",
+                                                        fontSize: 12.5,
+                                                        cursor: "pointer"
+                                                    }}
+                                                >
+                                                    Send Test
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
 
                                     <div className="dashboard-panel glass-card" style={{ marginTop: 0, padding: 20 }}>
                                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
